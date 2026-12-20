@@ -302,7 +302,8 @@ async function runExtract() {
   record.period.end ||= draft.pay_period_end || dates[dates.length - 1] || "";
   if (draft.gross_pay != null) record.payslips = [{ period: record.period, gross_pay: draft.gross_pay, self_reported: false }];
   fillForm(record);
-  $("upload-status").textContent = [tr("ui.upload.done", { shifts: draft.shifts.length }), ...draft.unreadable].join(" ");
+  const notes = draft.year_adjusted ? [tr("ui.upload.year_adjusted")] : [];
+  $("upload-status").textContent = [tr("ui.upload.done", { shifts: draft.shifts.length }), ...notes, ...draft.unreadable].join(" ");
 }
 
 async function init() {
@@ -316,11 +317,13 @@ async function init() {
   $("lang").addEventListener("change", async (e) => {
     lang = e.target.value; localStorage.setItem("lang", lang); await loadStrings(); window.onLangChange?.();
   });
-  $("sample").addEventListener("click", () => {
-    fillForm(meta.sample);
+  const loadSample = (record) => {
+    fillForm(record);
     $("job-card").scrollIntoView({ behavior: "smooth" });
     $("job-card").classList.remove("flash"); void $("job-card").offsetWidth; $("job-card").classList.add("flash");
-  });
+  };
+  $("sample").addEventListener("click", () => loadSample(meta.sample));
+  $("sample-new-year").addEventListener("click", () => loadSample(meta.sample_new_year));
   $("add-shift").addEventListener("click", () => $("shift-rows").append(shiftRow()));
   $("check").addEventListener("click", runCheck);
   $("extract").addEventListener("click", runExtract);

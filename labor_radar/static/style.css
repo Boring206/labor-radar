@@ -117,6 +117,7 @@ mark {
 .ghost .arrow { background: var(--primary-soft); color: var(--primary); }
 .ghost:hover .arrow, button:hover .arrow { transform: translateX(3px); }
 .hero .hint { margin: .9rem 0 0; }
+.hero .new-year { margin-top: .6rem; padding: .4rem 1.1rem; min-height: 0; font-size: .92rem; }
 .hero-facts { list-style: none; padding: 0; margin: 1.8rem 0 0; display: flex; flex-wrap: wrap; gap: .6rem; }
 .hero-facts li {
   display: flex; align-items: baseline; gap: .45rem; padding: .45rem 1.1rem; border-radius: 999px;
