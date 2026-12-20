@@ -3,6 +3,8 @@
 // The site's files may live on a CDN apart from the page, so every path is resolved from this script.
 (() => {
   const SITE = new URL("..", document.currentScript.src);
+  const UNDERSTOOD = new Set(["clear", "partly", "unclear"]);
+  const STUCK = new Set(["hours", "wage", "holiday", "result", "next_step", "none"]);
   const WAIT = {
     "zh-TW": "第一次使用，正在手機上準備檢查程式（約 10–20 秒）…",
     vi: "Lần đầu dùng: đang chuẩn bị công cụ kiểm tra trên máy của bạn (khoảng 10–20 giây)…",
@@ -21,11 +23,13 @@
     const settle = pending.get(data.id);
     if (settle) { pending.delete(data.id); settle(data); }
   };
-  const ask = (record, lang, markdown) => new Promise((settle) => {
+  const askWorker = (payload) => new Promise((settle) => {
     const id = ++nextId;
     pending.set(id, settle);
-    worker.postMessage({ id, record, lang, markdown });
+    worker.postMessage({ id, ...payload });
   });
+  const ask = (record, lang, markdown) => askWorker({ record, lang, markdown });
+  const askDraft = (text, today) => askWorker({ kind: "draft", text, today });
 
   const toast = (lang) => {
     if (ready) return () => {};
@@ -40,11 +44,41 @@
     status, headers: { "Content-Type": typeof body === "string" ? "text/plain; charset=utf-8" : "application/json" },
   });
 
+  let metaPromise = null;
+  const getMeta = () => (metaPromise ??= realFetch(new URL("api/meta.json", SITE))
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null));
+
+  const sendEvent = (statsUrl, event) => {
+    realFetch(statsUrl, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(event),
+    }).catch(() => {});
+  };
+
+  const parseFeedback = (raw) => {
+    let data;
+    try { data = JSON.parse(String(raw ?? "")); } catch { return null; }
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    if (Object.keys(data).some((k) => k !== "understood" && k !== "stuck")) return null;
+    if (!UNDERSTOOD.has(data.understood)) return null;
+    if (data.stuck !== undefined && data.stuck !== null && !STUCK.has(data.stuck)) return null;
+    const event = { event: "feedback", understood: data.understood };
+    if (data.stuck) event.stuck = data.stuck;
+    return event;
+  };
+
   window.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : input.url, location.href);
     if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return realFetch(input, init);
     const path = url.pathname;
-    if (path === "/api/meta") return realFetch(new URL("api/meta.json", SITE));
+    const method = (init.method || (typeof input !== "string" && input.method) || "GET").toUpperCase();
+    if (path === "/api/meta") {
+      const meta = await getMeta();
+      return meta ? respond(200, meta) : respond(503, { detail: ["meta unavailable"] });
+    }
     const i18n = path.match(/^\/api\/i18n\/([\w-]+)$/);
     if (i18n) {
       const catalog = await realFetch(new URL(`api/i18n/${i18n[1]}.json`, SITE));
@@ -57,7 +91,40 @@
       done();
       if (answer.error) return respond(503, { detail: [answer.error] });
       const out = JSON.parse(answer.out);
+      if (path === "/api/check" && out.status === 200) {
+        const meta = await getMeta();
+        if (meta?.stats_url) sendEvent(meta.stats_url, { event: "check" });
+      }
       return respond(out.status, out.body);
+    }
+    if (path === "/api/draft" && method === "POST") {
+      const text = typeof init.body === "string" ? init.body : String(init.body ?? "");
+      if (new TextEncoder().encode(text).length > 20000) return respond(413, { detail: ["draft is larger than 20,000 bytes"] });
+      const done = toast(localStorage.getItem("lang") || "zh-TW");
+      const answer = await askDraft(text, url.searchParams.get("today") || "");
+      done();
+      if (answer.error) return respond(503, { detail: [answer.error] });
+      const out = JSON.parse(answer.out);
+      return respond(out.status, out.body);
+    }
+    if (path === "/api/feedback" && method === "POST") {
+      const meta = await getMeta();
+      if (!meta?.stats_url) return respond(404, { detail: ["not available in the online trial"] });
+      const event = parseFeedback(init.body);
+      if (!event) return respond(422, { detail: ["invalid feedback"] });
+      sendEvent(meta.stats_url, event);
+      return new Response(null, { status: 204 });
+    }
+    if (path === "/api/stats" && method === "GET") {
+      const meta = await getMeta();
+      if (!meta?.stats_url) return respond(404, { detail: ["not available in the online trial"] });
+      try {
+        const res = await realFetch(meta.stats_url);
+        if (!res.ok) return respond(503, { detail: ["stats unavailable"] });
+        return respond(200, await res.json());
+      } catch {
+        return respond(503, { detail: ["stats unavailable"] });
+      }
     }
     return respond(404, { detail: ["not available in the online trial"] });
   };
