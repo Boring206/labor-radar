@@ -40,6 +40,24 @@ uv run python tools/build_static.py <輸出資料夾> [--stats-url <Apps Script 
 2. 選擇 Deploy > New deployment > Web app（部署 → 新增部署作業 → 網頁應用程式），Execute as: Me（執行身分：我），Who has access: Anyone（存取權：所有人）。
 3. 複製產生的 `/exec` 網址，建置時透過 `--stats-url` 傳入。`stats.gs` 不會被複製到靜態網站輸出資料夾中。
 
+## LINE 官方帳號機器人
+
+讓勞工在 LINE 官方帳號直接拍班表、打卡紀錄或薪資單，由 Google Apps Script 轉交 Gemini 辨識後回覆連結，點開就會把辨識結果帶入線上試用版表單（`#line=` 片段，辨識與計算都在瀏覽器進行，不保存任何照片或資料）。
+
+1. 產生部署用腳本（會自動填入與照片上傳相同的 `PROMPT`、`RESPONSE_SCHEMA`、`DEFAULT_MODEL` 與試用版網址）：
+   ```bash
+   uv run --no-sync python tools/build_line_bot.py <輸出檔案.gs> --site <線上試用版網址>
+   ```
+2. 到 `script.google.com` 建立新專案，貼上產生出來的 `.gs` 內容。
+3. 到「專案設定 → 指令碼屬性」新增以下屬性（不要把任何真實金鑰或 Token 寫進程式碼或提交到 Git）：
+   - `LINE_TOKEN`：LINE Messaging API 的 Channel access token。
+   - `GEMINI_API_KEY`：Google Gemini API 金鑰。
+   - `WEBHOOK_KEY`：自訂的隨機密鑰字串（用於驗證 Webhook 來源）。
+   - `GEMINI_MODEL`（選填）：覆寫預設模型。
+4. 選擇 Deploy > New deployment > Web app（部署 → 新增部署作業 → 網頁應用程式），Execute as: Me（執行身分：我），Who has access: Anyone（存取權：所有人），複製產生的 `/exec` 網址。
+5. 到 LINE Developers Console 的 Messaging API 設定，將 Webhook URL 設為 `<exec 網址>?k=<WEBHOOK_KEY>`，並開啟「Use webhook」。
+6. 到 LINE Official Account Manager（官方帳號管理後台）關閉「自動回應訊息」（Auto-reply）。
+
 ## 測試與範例
 
 ```bash
@@ -57,6 +75,7 @@ uv run python -m labor_radar samples/lin_xiaomei.json --lang vi
 |---|---|
 | `labor_radar/model.py` | 一位勞工的資料：班次、工作條件、薪資單 |
 | `labor_radar/intake.py` | 唯一的輸入邊界。表單、JSON 檔或 AI 讀出的資料都在這裡驗證，轉成 `WorkRecord` |
+| `labor_radar/draft.py` | Gemini 轉錄提示詞、JSON Schema 與草稿解析器（不含 HTTP 相依，供伺服器與線上試用版共用） |
 | `labor_radar/extraction.py` | Gemini 視覺模型。只轉錄，輸出受 JSON Schema 約束，結果填回表單讓使用者確認 |
 | `labor_radar/rules/law.py` | 法條引用與全國法規資料庫連結 |
 | `labor_radar/rules/minimum_wage.py` | 最低工資年度表，含 `pending_approval` 狀態 |
