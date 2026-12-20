@@ -30,10 +30,15 @@ uv run uvicorn labor_radar.web:app --port 8730
 ## 線上試用版（靜態網站）
 
 ```bash
-uv run python tools/build_static.py <輸出資料夾>
+uv run python tools/build_static.py <輸出資料夾> [--stats-url <Apps Script 網址>] [--line-oa <LINE 官方帳號網址>]
 ```
 
-產生不需要伺服器的網站：規則引擎在瀏覽器的 Web Worker 裡用 Pyodide 執行，班表和薪資不會離開使用者的裝置。照片讀取、AI 助理和試用統計在這個版本關閉。建置前，腳本會在不能載入 fastapi 和 httpx 的乾淨直譯器裡，用打包後的引擎跑兩個範例，答案和伺服器不同就停止。目前放在 Hugging Face 靜態 Space `Boring206/labor-radar`。
+產生不需要伺服器的網站：規則引擎在瀏覽器的 Web Worker 裡用 Pyodide 執行，班表和薪資不會離開使用者的裝置。照片讀取和 AI 助理在這個版本關閉；匿名試用統計預設關閉，傳入 `--stats-url` 時開啟（只送事件計數，班表和薪資仍不離開裝置）。`--line-oa` 會將 LINE 官方帳號網址寫入 `meta.json`（沒傳則為 `null`）。建置前，腳本會在不能載入 fastapi 和 httpx 的乾淨直譯器裡，用打包後的引擎跑兩個範例，答案和伺服器不同就停止。目前放在 Hugging Face 靜態 Space `Boring206/labor-radar`。
+
+部署匿名試用統計的 Google Apps Script：
+1. 到 `script.google.com` 建立新專案，貼上 `tools/static/stats.gs` 的內容。
+2. 選擇 Deploy > New deployment > Web app（部署 → 新增部署作業 → 網頁應用程式），Execute as: Me（執行身分：我），Who has access: Anyone（存取權：所有人）。
+3. 複製產生的 `/exec` 網址，建置時透過 `--stats-url` 傳入。`stats.gs` 不會被複製到靜態網站輸出資料夾中。
 
 ## 測試與範例
 
