@@ -271,5 +271,19 @@
   "fact.payslips.gross_pay": "Số tiền phải trả trên phiếu lương (Đài tệ)",
   "fact.payslips.self_reported": "Số tiền do tự ghi",
   "fact.shifts": "Ca làm",
-  "label.ntd": "Đài tệ"
+  "label.ntd": "Đài tệ",
+  "ui.hero.title": "Chụp một tấm lịch làm, biết chủ **trả thiếu** bạn bao nhiêu",
+  "ui.hero.lead": "Kiểm tra từng mục theo 11 quy định của Luật Tiêu chuẩn Lao động; mỗi khoản tiền đều kèm cách tính và nguyên văn điều luật. Trường hợp chưa thể kết luận sẽ được đánh dấu cần chuyên gia xem xét.",
+  "ui.hero.sample_hint": "Lần đầu dùng? Hãy tải ví dụ hư cấu để xem thử.",
+  "ui.shift.hours": "Số giờ",
+  "ui.shift.total": "{count} ca, {hours} giờ",
+  "ui.result.owed": "Ước tính chủ trả thiếu bạn",
+  "ui.result.none_owed": "Không tính ra khoản trả thiếu",
+  "section.disputes": "Tóm tắt điểm tranh chấp",
+  "ui.hero.start": "Tự điền từ đầu",
+  "ui.hero.fact_rules": "quy định của Luật Tiêu chuẩn Lao động, kiểm tra từng mục",
+  "ui.hero.fact_ai": "khoản tiền để AI đoán, tất cả tính theo điều luật",
+  "ui.hero.fact_lang": "ngôn ngữ: Trung, Việt, Indonesia, Thái",
+  "ui.hero.demo_label": "Số liệu minh họa lấy từ ví dụ hư cấu: Lâm Tiểu Mỹ",
+  "ui.hero.name": "**Radar** Quyền Lao Động"
 }

@@ -271,5 +271,19 @@
   "fact.payslips.gross_pay": "Jumlah upah kotor di slip gaji (dolar Taiwan)",
   "fact.payslips.self_reported": "Jumlah dicatat sendiri",
   "fact.shifts": "Shift",
-  "label.ntd": "NTD"
+  "label.ntd": "NTD",
+  "ui.hero.title": "Foto satu jadwal kerja, ketahui berapa **kekurangan gaji** dari majikan",
+  "ui.hero.lead": "Diperiksa satu per satu berdasarkan 11 ketentuan Undang-Undang Standar Ketenagakerjaan; setiap jumlah disertai perhitungan dan teks pasal aslinya. Hal yang belum bisa disimpulkan ditandai perlu dinilai oleh ahli.",
+  "ui.hero.sample_hint": "Baru pertama kali? Muat contoh fiktif untuk melihatnya.",
+  "ui.shift.hours": "Jam",
+  "ui.shift.total": "{count} shift, {hours} jam",
+  "ui.result.owed": "Perkiraan kekurangan bayar dari majikan",
+  "ui.result.none_owed": "Tidak ada kekurangan bayar yang terhitung",
+  "section.disputes": "Ringkasan pokok sengketa",
+  "ui.hero.start": "Isi sendiri dari awal",
+  "ui.hero.fact_rules": "ketentuan UU Standar Ketenagakerjaan, diperiksa satu per satu",
+  "ui.hero.fact_ai": "jumlah yang ditebak AI, semua dihitung sesuai pasal",
+  "ui.hero.fact_lang": "bahasa: Mandarin, Vietnam, Indonesia, Thai",
+  "ui.hero.demo_label": "Angka di gambar berasal dari contoh fiktif: Lin Xiaomei",
+  "ui.hero.name": "**Radar** Hak Pekerja"
 }

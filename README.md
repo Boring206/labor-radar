@@ -75,6 +75,7 @@ flowchart LR
 ## 其他功能
 
 - 證據清單，以及照高雄市政府勞工局表單格式產生的調解申請書草稿
+- 申請書草稿後面附「爭點整理」：說明請求金額只算了確定的項目，並列出還沒確定、會影響判斷的事實（例如店家算不算輪班制），讓調解人一眼看到雙方要談什麼
 - 1955 專線、各地勞工局和法律扶助基金會的轉介資訊
 - 越南文、印尼文、泰文介面（機器翻譯草稿，畫面上會標示）
 
@@ -110,7 +111,7 @@ uv run python -m labor_radar samples/lin_xiaomei.json
 uv run pytest -q
 ```
 
-共 367 個測試。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。
+共 372 個測試。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。
 
 ## 企劃書寫的功能，在程式哪裡
 
@@ -127,6 +128,7 @@ uv run pytest -q
 | 確認前拿不到規則引擎、每筆事實要附原話 | `labor_radar/agent/tools.py`（`ALLOWED`、`set_facts`） |
 | 守門員檢查數字、日期、條號和「違法」「少給」這類用語 | `labor_radar/agent/guard.py` |
 | 證據清單、調解申請書草稿、轉介 | `labor_radar/report.py`、`paperwork.py`、`referrals.py` |
+| 申請書草稿附爭點整理 | `labor_radar/paperwork.py` 的 `disputes` |
 | 網頁 | `labor_radar/web.py`（FastAPI）、`labor_radar/static/` |
 
 各模組的細節、每年要更新的資料、新增規則的步驟，見 [README_dev.md](README_dev.md)。
