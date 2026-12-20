@@ -72,12 +72,20 @@ def test_extract_sends_the_schema_and_returns_typed_shifts(monkeypatch):
     assert config["responseMimeType"] == "application/json" and config["responseSchema"] == extraction.RESPONSE_SCHEMA
 
 
-@pytest.mark.parametrize("reply", [
-    {"document_type": "schedule", "shifts": [{"date": "十月七日", "start": "17:00", "end": "23:00"}], "unreadable": []},
-    {"document_type": "schedule", "shifts": [{"date": "2026-10-07", "start": "25:00", "end": "23:00"}], "unreadable": []},
-])
-def test_extract_rejects_model_output_that_breaks_the_schema(monkeypatch, reply):
-    _fake_gemini(monkeypatch, reply)
+def test_extract_keeps_the_shifts_that_read_and_lists_the_ones_that_do_not(monkeypatch):
+    _fake_gemini(monkeypatch, {"document_type": "schedule", "unreadable": [], "pay_period_start": "10/5", "shifts": [
+        {"date": "10/7", "start": "17:00", "end": "23:00"},
+        {"date": "十月八日", "start": "17:00", "end": "23:00"},
+        {"date": "2026-10-09", "start": "25:00", "end": "23:00"},
+    ]})
+    body = client.post("/api/extract", files={"file": ("a.png", PNG, "image/png")}).json()
+    assert [s["date"][5:] for s in body["shifts"]] == ["10-07"]
+    assert body["pay_period_start"][5:] == "10-05"
+    assert "十月八日" in body["unreadable"][0] and "25:00" in body["unreadable"][1]
+
+
+def test_extract_refuses_output_that_is_not_a_draft(monkeypatch):
+    _fake_gemini(monkeypatch, {"shifts": [], "unreadable": []})
     response = client.post("/api/extract", files={"file": ("a.png", PNG, "image/png")})
     assert response.status_code == 502
 
