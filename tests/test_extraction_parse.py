@@ -35,6 +35,9 @@ def test_a_pay_period_copied_as_printed_without_a_year_gets_one():
     ("10/5 (Mon)", date(2026, 10, 5)),
     ("115/10/05", date(2026, 10, 5)),
     ("115年10月5日", date(2026, 10, 5)),
+    ("民國115年10月5日", date(2026, 10, 5)),
+    ("中華民國 115 年 10 月 5 日", date(2026, 10, 5)),
+    ("26/10/05", date(2026, 10, 5)),
 ])
 def test_shift_dates_written_the_ways_taiwanese_schedules_print_them(written, expected):
     assert parse_draft(reply([shift(d=written)]), TODAY).shifts[0].date == expected
@@ -79,3 +82,8 @@ def test_impossible_dates_are_listed_not_invented():
 def test_output_that_is_not_a_draft_at_all_is_refused(text):
     with pytest.raises(ExtractionError):
         parse_draft(text, TODAY)
+
+
+def test_a_wage_the_model_wrote_as_zero_counts_as_not_printed():
+    draft = parse_draft(reply([shift()], hourly_wage=0, monthly_wage=0), TODAY)
+    assert draft.hourly_wage is None and draft.monthly_wage is None and len(draft.shifts) == 1

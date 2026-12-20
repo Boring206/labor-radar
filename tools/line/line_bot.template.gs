@@ -63,11 +63,16 @@ function startLoading(userId, lineToken) {
 
 function fetchImageBase64(messageId, lineToken) {
   var url = "https://api-data.line.me/v2/bot/message/" + encodeURIComponent(messageId) + "/content";
-  var res = UrlFetchApp.fetch(url, {
-    method: "get",
-    headers: { Authorization: "Bearer " + lineToken },
-    muteHttpExceptions: true
-  });
+  var res;
+  try {
+    res = UrlFetchApp.fetch(url, {
+      method: "get",
+      headers: { Authorization: "Bearer " + lineToken },
+      muteHttpExceptions: true
+    });
+  } catch (err) {
+    return null; // 網路逾時等例外：回覆失敗訊息，不要讓勞工等不到回覆
+  }
   if (res.getResponseCode() !== 200) return null;
   return Utilities.base64Encode(res.getContent());
 }
@@ -87,13 +92,18 @@ function callGemini(imageBase64, model, geminiKey) {
       responseSchema: RESPONSE_SCHEMA
     }
   };
-  var res = UrlFetchApp.fetch(url, {
-    method: "post",
-    contentType: "application/json",
-    headers: { "x-goog-api-key": geminiKey },
-    payload: JSON.stringify(body),
-    muteHttpExceptions: true
-  });
+  var res;
+  try {
+    res = UrlFetchApp.fetch(url, {
+      method: "post",
+      contentType: "application/json",
+      headers: { "x-goog-api-key": geminiKey },
+      payload: JSON.stringify(body),
+      muteHttpExceptions: true
+    });
+  } catch (err) {
+    return null;
+  }
   if (res.getResponseCode() !== 200) return null;
   var data = parseJson(res.getContentText());
   if (!data || !Array.isArray(data.candidates) || !data.candidates.length) return null;
@@ -133,7 +143,7 @@ function handleImage(ev, props) {
   if (link.length > MAX_LINK_LENGTH) {
     replyLine(ev.replyToken, lineToken, [{
       type: "text",
-      text: "照片上的班太多，一個連結放不下。請把班表分成兩三張拍，再分別傳給我。"
+      text: "照片上的班太多，一個連結放不下。請一次拍一週或半個月，分別傳給我；每個連結會各自打開一份檢查。"
     }]);
     return;
   }
@@ -153,7 +163,7 @@ function handleImage(ev, props) {
       altText: "打開勞權雷達確認班表",
       template: {
         type: "buttons",
-        text: "照片只用來讀出日期和時間，不會保存；計算在你的手機上進行。",
+        text: "照片交給 Google Gemini 讀出班表，我們不保存照片。讀到的內容就在下面的連結裡，請不要轉傳。",
         actions: [{ type: "uri", label: "確認並檢查", uri: link }]
       }
     }
@@ -165,7 +175,7 @@ function handleText(ev, props) {
   if (!lineToken) return;
   var text = typeof ev.message.text === "string" ? ev.message.text : "";
   var replyMsg = text.indexOf("隱私") >= 0
-    ? "照片只交給 Google Gemini 讀出日期和時間，我們不會保存照片，也不會保存讀到的內容。讀到的內容放在連結裡，只有你點開時才在你的手機上計算。"
+    ? "照片只交給 Google Gemini 讀出班表上的日期、時間、時薪和姓名，我們不會保存照片，也不會保存讀到的內容。讀到的內容放在連結裡，只有你點開時才在你的手機上計算，所以請不要把連結轉傳給別人。傳照片前，可以先遮住身分證字號、銀行帳號這類用不到的個資。"
     : "把班表、打卡紀錄或薪資單拍照傳給我，我會讀出上班時間，幫你檢查薪水有沒有被少算。\n也可以直接到網頁填：" + SITE;
   replyLine(ev.replyToken, lineToken, [{
     type: "text",

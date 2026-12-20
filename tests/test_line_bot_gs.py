@@ -58,6 +58,7 @@ const ctx = {
       if (url.startsWith("https://api-data.line.me/v2/bot/message/")) return answer(200, "", signed(Buffer.from(input.image_b64, "base64")));
       if (url.startsWith("https://generativelanguage.googleapis.com/")) {
         const g = input.gemini;
+        if (g.status === 0) throw new Error("Address unavailable");  // UrlFetchApp throws on a network failure
         return answer(g.status, JSON.stringify(g.status === 200 ? { candidates: [{ content: { parts: [{ text: g.text }] } }] } : { error: { code: g.status } }));
       }
       if (url === "https://api.line.me/v2/bot/chat/loading/start") return answer(202, "{}");
@@ -292,3 +293,17 @@ def test_a_payslip_without_daily_times_asks_for_them_and_still_links_the_wage(sc
     assert "上班" in said and "打卡" in said and "補" in said
     assert_within_line_limits(result)
     assert_nothing_kept_or_logged(result)
+
+
+def test_a_network_failure_on_the_way_to_gemini_still_gets_an_answer(script):
+    result = run(script, [event(PHOTO)], gemini=(0, ""))
+    assert len(replies(result)) == 1
+    assert "#line=" not in reply_text(result) and SITE in reply_text(result)
+    assert_nothing_kept_or_logged(result)
+
+
+def test_the_reply_says_gemini_reads_the_photo_and_the_link_holds_what_it_read(script):
+    said = reply_text(run(script, [event(PHOTO)]))
+    assert "Gemini" in said and "不保存" in said and "轉傳" in said
+    assert "只用來讀出日期和時間" not in said
+

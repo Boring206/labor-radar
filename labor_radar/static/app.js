@@ -157,6 +157,7 @@ const safeJson = (text) => { try { return JSON.parse(text); } catch { return nul
 function showErrors(problems) {
   const box = $("errors");
   box.hidden = !problems.length;
+  if (problems.length) $("result").hidden = true;  // an earlier result must not pass for this one
   box.replaceChildren(el("strong", { text: tr("ui.error") }), el("ul", {}, ...problems.map((p) => el("li", { text: p }))));
 }
 
@@ -386,16 +387,18 @@ function applyDraft(draft) {
   if (draft.employer_name) record.employer.name = draft.employer_name;
   if (draft.hourly_wage) { record.employment.pay_basis = "hourly"; record.employment.agreed_wage = draft.hourly_wage; }
   else if (draft.monthly_wage) { record.employment.pay_basis = "monthly"; record.employment.agreed_wage = draft.monthly_wage; }
-  const dates = record.shifts.map((s) => s.date).sort();
-  record.period.start ||= draft.pay_period_start || dates[0] || "";
-  record.period.end ||= draft.pay_period_end || dates[dates.length - 1] || "";
+  // The period widens to hold every shift and pay period so far: a second photo may be the second half.
+  const dates = [record.period.start, record.period.end, draft.pay_period_start, draft.pay_period_end,
+    ...record.shifts.map((s) => s.date)].filter(Boolean).sort();
+  record.period.start = dates[0] || "";
+  record.period.end = dates[dates.length - 1] || "";
   if (draft.gross_pay != null) record.payslips = [{ period: record.period, gross_pay: draft.gross_pay, self_reported: false }];
   fillForm(record);
 }
 
 function draftStatus(lead, draft) {
   const notes = [...(draft.shifts.length ? [] : [tr("ui.upload.no_shifts")]), ...(draft.year_adjusted ? [tr("ui.upload.year_adjusted")] : [])];
-  return [lead, ...notes, ...draft.unreadable].join(" ");
+  return [lead, ...notes, ...draft.unreadable].filter(Boolean).join(" ");
 }
 
 function localDate() {
@@ -448,10 +451,12 @@ async function runExtract() {
   const draft = await response.json();
   if (!response.ok) { $("upload-status").textContent = String(draft.detail); return; }
   applyDraft(draft);
-  $("upload-status").textContent = draftStatus(tr("ui.upload.done", { shifts: draft.shifts.length }), draft);
+  $("upload-status").textContent = draftStatus(draft.shifts.length ? tr("ui.upload.done", { shifts: draft.shifts.length }) : "", draft);
 }
 
 async function init() {
+  // A desktop browser may open the next LINE link in this tab, changing only the fragment: start over as a new page would.
+  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#line=")) location.reload(); });
   meta = await (await fetch("/api/meta")).json();
   $("lang").replaceChildren(...meta.languages.map((l) => el("option", { value: l.code, text: l.name })));
   $("lang").value = lang;
@@ -487,8 +492,6 @@ async function init() {
     await runCheck();
   }
   await loadLineLink();
-  // A desktop browser may open the next LINE link in this tab, changing only the fragment: start over as a new page would.
-  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#line=")) location.reload(); });
 }
 
 // The current step is the last one whose top has passed 40% of the window.

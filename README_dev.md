@@ -42,7 +42,7 @@ uv run python tools/build_static.py <輸出資料夾> [--stats-url <Apps Script 
 
 ## LINE 官方帳號機器人
 
-讓勞工在 LINE 官方帳號直接拍班表、打卡紀錄或薪資單，由 Google Apps Script 轉交 Gemini 辨識後回覆連結，點開就會把辨識結果帶入線上試用版表單（`#line=` 片段，辨識與計算都在瀏覽器進行，不保存任何照片或資料）。
+讓勞工在 LINE 官方帳號直接拍班表、打卡紀錄或薪資單，由 Google Apps Script 轉交 Gemini 辨識後回覆連結，點開就會把辨識結果帶入線上試用版表單（`#line=` 片段）。辨識是 Apps Script 把照片交給 Gemini 完成，解析與計算在瀏覽器進行；照片和讀到的內容都不保存，讀到的內容只在回覆的連結裡。
 
 1. 產生部署用腳本（會自動填入與照片上傳相同的 `PROMPT`、`RESPONSE_SCHEMA`、`DEFAULT_MODEL` 與試用版網址）：
    ```bash
