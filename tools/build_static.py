@@ -64,7 +64,7 @@ def zip_engine(target: Path) -> None:
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(PACKAGE.rglob("*")):
             parts = path.relative_to(PACKAGE).parts
-            if path.is_file() and not SERVER_ONLY & set(parts) and path.suffix in {".py", ".json"}:
+            if path.is_file() and not SERVER_ONLY & set(parts) and (path.suffix in {".py", ".json"} or parts == ("rules", "sources.md")):
                 archive.write(path, Path("labor_radar", *parts).as_posix())
 
 

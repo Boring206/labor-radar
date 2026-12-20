@@ -22,6 +22,7 @@ from labor_radar.agent.tools import Attachment
 from labor_radar.engine import assess
 from labor_radar.i18n import CATALOGS, REFERENCE, languages, resolve
 from labor_radar.intake import IntakeError, parse_record
+from labor_radar.rules import law
 
 HERE = Path(__file__).parent
 SAMPLES = HERE.parent / "samples"
@@ -39,8 +40,15 @@ def index() -> FileResponse:
 
 @app.get("/api/meta")
 def meta() -> dict:
+    codes = law.pcodes()
+    laws = codes | {
+        "勞基法": codes["勞動基準法"],
+        "勞基法施行細則": codes["勞動基準法施行細則"],
+        "施行細則": codes["勞動基準法施行細則"],
+    }
     return {
         "languages": languages(),
+        "laws": laws,
         "gemini": extraction.available(),
         "agent": extraction.available(),
         "stats": True,
