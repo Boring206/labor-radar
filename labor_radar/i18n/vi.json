@@ -287,5 +287,19 @@
   "ui.hero.fact_ai": "khoản tiền để AI đoán, tất cả tính theo điều luật",
   "ui.hero.fact_lang": "ngôn ngữ: Trung, Việt, Indonesia, Thái",
   "ui.hero.demo_label": "Số liệu minh họa lấy từ ví dụ hư cấu: Lâm Tiểu Mỹ",
-  "ui.hero.name": "**Radar** Quyền Lao Động"
+  "ui.hero.name": "**Radar** Quyền Lao Động",
+  "ui.feedback.question": "Bạn có hiểu kết quả này không?",
+  "ui.feedback.clear": "Hiểu rõ",
+  "ui.feedback.partly": "Hiểu một phần",
+  "ui.feedback.unclear": "Không hiểu",
+  "ui.feedback.stuck_prompt": "Chỗ nào khó hiểu nhất? (không bắt buộc)",
+  "ui.feedback.stuck.hours": "Cách điền giờ làm hoặc lịch làm",
+  "ui.feedback.stuck.wage": "Lương theo giờ hoặc tiền lương",
+  "ui.feedback.stuck.holiday": "Ngày lễ quốc gia hoặc ngày nghỉ định kỳ",
+  "ui.feedback.stuck.result": "Phần giải thích kết quả",
+  "ui.feedback.stuck.next_step": "Không biết bước tiếp theo phải làm gì",
+  "ui.feedback.stuck.none": "Không bị vướng chỗ nào",
+  "ui.feedback.send": "Gửi",
+  "ui.feedback.thanks": "Cảm ơn bạn! Phản hồi chỉ đếm số lần chọn, không lưu lịch làm hay tiền lương của bạn.",
+  "ui.stats.count": "Đã có {n} lượt kiểm tra (từ {since}, chỉ đếm số lượt, không lưu bất kỳ dữ liệu nào)"
 }

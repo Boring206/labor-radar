@@ -287,5 +287,19 @@
   "ui.hero.fact_ai": "jumlah yang ditebak AI, semua dihitung sesuai pasal",
   "ui.hero.fact_lang": "bahasa: Mandarin, Vietnam, Indonesia, Thai",
   "ui.hero.demo_label": "Angka di gambar berasal dari contoh fiktif: Lin Xiaomei",
-  "ui.hero.name": "**Radar** Hak Pekerja"
+  "ui.hero.name": "**Radar** Hak Pekerja",
+  "ui.feedback.question": "Apakah hasil ini mudah dimengerti?",
+  "ui.feedback.clear": "Mengerti",
+  "ui.feedback.partly": "Mengerti sebagian",
+  "ui.feedback.unclear": "Tidak mengerti",
+  "ui.feedback.stuck_prompt": "Bagian mana yang paling membingungkan? (boleh dikosongkan)",
+  "ui.feedback.stuck.hours": "Cara mengisi jam kerja atau jadwal",
+  "ui.feedback.stuck.wage": "Upah per jam atau gaji",
+  "ui.feedback.stuck.holiday": "Hari libur nasional atau hari libur wajib",
+  "ui.feedback.stuck.result": "Penjelasan hasilnya",
+  "ui.feedback.stuck.next_step": "Tidak tahu harus melakukan apa selanjutnya",
+  "ui.feedback.stuck.none": "Tidak ada yang membingungkan",
+  "ui.feedback.send": "Kirim",
+  "ui.feedback.thanks": "Terima kasih! Masukan Anda hanya menghitung jumlah pilihan, tidak menyimpan jadwal atau gaji Anda.",
+  "ui.stats.count": "Sudah ada {n} kali pemeriksaan (sejak {since}, hanya menghitung jumlah, tidak menyimpan data apa pun)"
 }

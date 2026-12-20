@@ -83,6 +83,8 @@ body > header h1 { margin: 0; display: flex; align-items: center; gap: .55rem; f
 
 main { max-width: var(--page-w); margin: 0 auto; padding: 1.5rem var(--gutter) 2rem; }
 footer { max-width: var(--page-w); margin: 0 auto; padding: 1.5rem var(--gutter) 2rem; color: var(--faint); font-size: .82rem; }
+footer p { margin: 0; }
+.stats-count { margin-bottom: .45rem; color: var(--muted); font-weight: 600; }
 
 /* 共用小標：橘點＋英文 */
 .eyebrow { display: flex; align-items: center; gap: .55rem; margin: 0 0 .7rem; color: var(--primary); font-size: .78rem; font-weight: 800; letter-spacing: .2em; }
@@ -346,11 +348,14 @@ ul.referrals p { margin: 0; font-size: .88rem; color: var(--muted); flex: 1; }
 ul.referrals a { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .6rem; font-size: .82rem; color: var(--ink); text-decoration: none; font-weight: 700; word-break: break-all; }
 ul.referrals .go { font-style: normal; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; border: 1.5px solid var(--line); background: #fff; flex: none; transition: background .15s; }
 ul.referrals a:hover .go { background: var(--primary); color: #fff; border-color: var(--primary); }
+.feedback-card .chip-row { margin-bottom: 1.1rem; }
+.feedback-card button.selected, .feedback-card button.selected:hover:not(:disabled) { background: var(--primary); color: #fff; border-color: var(--primary); }
+.feedback-thanks { margin: 0; color: var(--green); font-weight: 700; }
 .disclaimer { margin: .5rem 0 0; padding: 1.1rem 1.4rem; border-radius: 20px; background: rgba(255, 255, 255, .6); border: 1px dashed var(--primary-pale); font-weight: 600; font-size: .92rem; color: var(--muted); }
 body:has(.result:not([hidden])) footer { display: none; }
 
 @media print {
-  body > header, .banner, .modes, .hero, .form-body, .jump, .result-actions, .action-bar, footer, button, .glow { display: none !important; }
+  body > header, .banner, .modes, .hero, .form-body, .jump, .result-actions, .action-bar, .feedback-card, footer, button, .glow { display: none !important; }
   body { background: #fff; padding: 0; }
   .card { box-shadow: none; border: 1px solid #ddd; }
   .reveal { animation: none; }
