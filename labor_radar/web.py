@@ -30,7 +30,8 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
-    return FileResponse(HERE / "static" / "index.html")
+    # The page names its scripts with a version, so a fresh page is all a returning browser needs.
+    return FileResponse(HERE / "static" / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/meta")

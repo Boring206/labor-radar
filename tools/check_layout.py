@@ -19,16 +19,15 @@ MEASURE = """
   };
   const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right }; };
   const main = document.querySelector('main:not([hidden])');
-  const cards = [...main.querySelectorAll('.card')].filter((c) => c.offsetParent !== null && !c.closest('details'));
+  // The form puts its steps in a right-hand column, so compare the blocks directly inside main.
+  const cards = [...main.children].filter((c) => c.offsetParent !== null);
   return {
-    'header content': box(document.querySelector('header')),
-    'title (h1)': rect(document.querySelector('header h1')),
-    'language select': rect(document.querySelector('#lang')),
+    // The header is a floating pill: its outer edge lines up with the page, its content sits inside.
+    'header (pill edge)': rect(document.querySelector('body > header')),
     'notice bar content': box(document.querySelector('.banner.legal')),
     'tab row content': box(document.querySelector('nav.modes')),
-    'first tab button': rect(document.querySelector('nav.modes button')),
     'main content': box(main),
-    'cards (min left, max right)': {
+    'top-level blocks (min left, max right)': {
       left: Math.min(...cards.map((c) => c.getBoundingClientRect().left)),
       right: Math.max(...cards.map((c) => c.getBoundingClientRect().right)),
     },
@@ -37,8 +36,8 @@ MEASURE = """
   };
 }
 """
-LEFT_KEYS = ["header content", "title (h1)", "notice bar content", "tab row content", "first tab button", "main content", "cards (min left, max right)"]
-RIGHT_KEYS = ["header content", "language select", "notice bar content", "tab row content", "main content", "cards (min left, max right)"]
+LEFT_KEYS = ["header (pill edge)", "notice bar content", "tab row content", "main content", "top-level blocks (min left, max right)"]
+RIGHT_KEYS = ["header (pill edge)", "notice bar content", "tab row content", "main content", "top-level blocks (min left, max right)"]
 
 
 def main() -> int:
