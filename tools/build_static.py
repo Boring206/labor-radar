@@ -1,0 +1,107 @@
+"""Build the online trial as a static site: the page, its answers to /api/meta and /api/i18n, and
+the rule engine as a zip that tools/static/engine-worker.js runs in Pyodide. No server, no key:
+photo reading and the AI assistant are off, and a schedule never leaves the device.
+
+    uv run python tools/build_static.py <out_dir>
+
+Before writing anything it runs both samples through the zipped engine in a clean interpreter
+that cannot import fastapi or httpx, and stops unless the answers equal the server's."""
+
+import json
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from labor_radar import web  # noqa: E402
+
+PACKAGE = ROOT / "labor_radar"
+SERVER_ONLY = {"web.py", "extraction.py", "agent", "static", "__pycache__"}
+BROWSER = Path(__file__).parent / "static"
+
+TRIAL_TEXT = {
+    "zh-TW": {
+        "ui.upload.no_key": "線上試用版不開放讀照片。請用下面的表單填，或先載入範例。",
+        "ui.upload.privacy": "線上試用版：檢查在你的手機或電腦上計算，班表和薪資不會上傳到任何伺服器。",
+        "agent.no_key": "線上試用版不開放 AI 助理，請改用表單。",
+    },
+    "vi": {
+        "ui.upload.no_key": "Bản dùng thử trực tuyến không đọc ảnh. Hãy điền biểu mẫu bên dưới hoặc tải ví dụ.",
+        "ui.upload.privacy": "Bản dùng thử: việc kiểm tra chạy ngay trên máy của bạn, lịch làm và tiền lương không được gửi lên máy chủ nào.",
+        "agent.no_key": "Bản dùng thử trực tuyến không có trợ lý AI, hãy dùng biểu mẫu.",
+    },
+    "id": {
+        "ui.upload.no_key": "Versi coba online tidak membaca foto. Isi formulir di bawah atau muat contoh.",
+        "ui.upload.privacy": "Versi coba: pemeriksaan dihitung di perangkat Anda, jadwal dan gaji tidak dikirim ke server mana pun.",
+        "agent.no_key": "Versi coba online tidak menyediakan asisten AI, silakan gunakan formulir.",
+    },
+    "th": {
+        "ui.upload.no_key": "เวอร์ชันทดลองออนไลน์ไม่อ่านรูปภาพ กรุณากรอกแบบฟอร์มด้านล่างหรือโหลดตัวอย่าง",
+        "ui.upload.privacy": "เวอร์ชันทดลอง: การตรวจคำนวณบนเครื่องของคุณ ตารางงานและค่าจ้างไม่ถูกส่งไปยังเซิร์ฟเวอร์ใด",
+        "agent.no_key": "เวอร์ชันทดลองออนไลน์ไม่มีผู้ช่วย AI กรุณาใช้แบบฟอร์ม",
+    },
+}
+
+SELF_CHECK = """
+import json, sys
+sys.modules["fastapi"] = sys.modules["httpx"] = None
+sys.path.insert(0, sys.argv[1])
+exec(open(sys.argv[2], encoding="utf-8").read())
+for record in json.loads(sys.stdin.read()):
+    print(check(json.dumps(record), "zh-TW", False))
+"""
+
+
+def zip_engine(target: Path) -> None:
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(PACKAGE.rglob("*")):
+            parts = path.relative_to(PACKAGE).parts
+            if path.is_file() and not SERVER_ONLY & set(parts) and path.suffix in {".py", ".json"}:
+                archive.write(path, Path("labor_radar", *parts).as_posix())
+
+
+def same_answers_as_the_server(engine: Path, records: list[dict]) -> None:
+    client = TestClient(web.app)
+    expected = [client.post("/api/check", json=r).json() for r in records]
+    run = subprocess.run([sys.executable, "-I", "-c", SELF_CHECK, str(engine), str(BROWSER / "engine_entry.py")],
+                         input=json.dumps(records), capture_output=True, text=True, encoding="utf-8", check=True)
+    got = [json.loads(line)["body"] for line in run.stdout.splitlines()]
+    if got != expected:
+        raise SystemExit("the zipped engine answers differently from the server; nothing written")
+
+
+def main(out: Path) -> None:
+    samples = [json.loads((ROOT / "samples" / name).read_text(encoding="utf-8"))
+               for name in ("lin_xiaomei.json", "lin_xiaomei_new_year.json")]
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(PACKAGE / "static", out / "static", ignore=shutil.ignore_patterns("index.html"))
+    for name in ("browser-api.js", "engine-worker.js", "engine_entry.py"):
+        shutil.copy(BROWSER / name, out / "static" / name)
+    zip_engine(out / "engine.zip")
+    same_answers_as_the_server(out / "engine.zip", samples)
+
+    client = TestClient(web.app)
+    meta = client.get("/api/meta").json() | {"gemini": False, "agent": False, "stats": False}
+    (out / "api" / "i18n").mkdir(parents=True)
+    (out / "api" / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    for lang in [entry["code"] for entry in meta["languages"]]:
+        catalog = client.get(f"/api/i18n/{lang}").json() | TRIAL_TEXT.get(lang, TRIAL_TEXT["zh-TW"])
+        (out / "api" / "i18n" / f"{lang}.json").write_text(json.dumps(catalog, ensure_ascii=False), encoding="utf-8")
+
+    page = (PACKAGE / "static" / "index.html").read_text(encoding="utf-8")
+    anchor = '<script src="/static/app.js'
+    if page.count(anchor) != 1:
+        raise SystemExit("index.html no longer loads /static/app.js exactly once")
+    page = page.replace(anchor, '<script src="/static/browser-api.js?v=1"></script>\n  ' + anchor)
+    (out / "index.html").write_text(page, encoding="utf-8")
+    print(f"built {out} ({sum(1 for p in out.rglob('*') if p.is_file())} files)")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]).resolve())
