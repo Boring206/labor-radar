@@ -16,6 +16,8 @@
   "ui.upload.reading": "AI đang đọc ảnh…",
   "ui.upload.done": "AI đọc được {shifts} ca làm. Vui lòng kiểm tra từng ca, chỗ nào sai thì sửa trực tiếp.",
   "ui.upload.year_adjusted": "Ngày trên ảnh không ghi năm; một số ngày không thuộc năm nay nên năm được suy ra từ ngày hôm nay, vui lòng kiểm tra.",
+  "ui.upload.no_shifts": "Ảnh không có giờ làm từng ngày (phiếu lương thường chỉ ghi tổng số giờ). Vui lòng thêm ngày và giờ của từng ca ở mục \"3.\".",
+  "ui.check.no_shifts": "Chưa có ca làm nào nên chưa thể kiểm tra. Vui lòng thêm ngày và giờ của từng ca ở mục \"3.\", hoặc gửi ảnh lịch làm hay bảng chấm công.",
   "ui.step.job": "2. Tình hình công việc",
   "ui.step.shifts": "3. Các ca làm (vui lòng kiểm tra từng ca)",
   "ui.step.pay": "4. Tổng lương ghi trên phiếu lương (trước khi trừ bảo hiểm)",

@@ -277,3 +277,18 @@ def test_redeliveries_other_events_and_lines_own_check_are_left_alone(script):
     assert all(c["url"] == "https://api.line.me/v2/bot/message/reply" for c in sticker["calls"])
     verify = run(script, [])
     assert verify["calls"] == [] and verify["out"] is not None
+
+
+def test_a_payslip_without_daily_times_asks_for_them_and_still_links_the_wage(script):
+    payslip = {"document_type": "payslip", "employer_name": "虛構便利商店", "shifts": [], "hourly_wage": 183,
+               "gross_pay": 3020, "pay_period_start": "113/10/01", "pay_period_end": "113/10/31", "unreadable": []}
+    text = json.dumps(payslip, ensure_ascii=False)
+    result = run(script, [event(PHOTO)], gemini=(200, text))
+    assert len(replies(result)) == 1
+    links = [u for u in walk(payload(replies(result)[0]), "uri") if "#line=" in u]
+    assert len(links) == 1 and decode_fragment(links[0]) == text
+    said = " ".join(t for t in walk(payload(replies(result)[0]), "text") if "#line=" not in t)
+    assert "0 筆" not in said and "183" in said
+    assert "上班" in said and "打卡" in said and "補" in said
+    assert_within_line_limits(result)
+    assert_nothing_kept_or_logged(result)

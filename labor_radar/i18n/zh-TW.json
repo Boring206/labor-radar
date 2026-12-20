@@ -16,6 +16,8 @@
   "ui.upload.reading": "AI 正在讀取照片…",
   "ui.upload.done": "AI 讀到 {shifts} 筆班次。請逐筆確認，錯的直接改。",
   "ui.upload.year_adjusted": "照片上的日期沒有年份，有些日期不在今年，年份是依今天推算的，請確認。",
+  "ui.upload.no_shifts": "照片上沒有每天的上班時間（薪資單通常只寫總時數），請在「3. 班次」補上每次上班的日期和時間。",
+  "ui.check.no_shifts": "還沒有任何一筆上班紀錄，沒辦法檢查。請在「3. 班次」補上每次上班的日期和時間，或改傳班表、打卡紀錄的照片。",
   "ui.step.job": "2. 工作情況",
   "ui.step.shifts": "3. 班次（請確認每一筆）",
   "ui.step.pay": "4. 薪資單上的應發金額",
