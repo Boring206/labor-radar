@@ -1,6 +1,6 @@
 # 勞權雷達：AI 打工族勞基法健檢
 
-上傳班表照片或薪資單，或用對話說明工作情況，勞權雷達會檢查雇主有沒有少給工資，並算出差多少。每一項結果都附上法條出處和算式。
+上傳班表照片或薪資單，或用對話說明工作情況，勞權雷達會檢查雇主有沒有少給工資，並算出差多少。每一項結果都附上算式、法條原文和全國法規資料庫的連結。
 
 2026 NextWave AI 法創黑客松參賽作品（隊名：權哥）。
 
@@ -8,6 +8,8 @@
 
 ## 不用安裝，先看這幾樣
 
+- 線上試用版：<https://boring206-labor-radar.static.hf.space/>。手機和電腦都能開，規則引擎在瀏覽器裡跑，班表和薪資不會上傳。網址後面加 `?sample=new-year` 直接看跨年範例。
+- LINE 官方帳號「勞權雷達」：<https://line.me/R/ti/p/@918lhmqt>。加好友後把班表照片傳過去，機器人讀出班次和時薪，回一個連結；點開就帶入線上試用版的表單，確認後按「開始健檢」。
 - 示範影片（1 分 56 秒，含 AI 助理的實際操作畫面）：https://youtu.be/rxm3ZJ9R2HU
 - 下面這張圖：在表單模式按「載入範例」、再按「開始健檢」後的報告畫面。不需要任何金鑰。
 - 完整報告，含證據清單和勞資爭議調解申請書草稿：[`samples/lin_xiaomei.output.md`](samples/lin_xiaomei.output.md)
@@ -25,6 +27,7 @@
 ```mermaid
 flowchart LR
   A[班表照片<br>薪資單<br>對話] --> B[Gemini 轉錄<br>只抄不判斷]
+  L[LINE 官方帳號<br>傳照片] --> B
   B --> C[資料表<br>使用者確認]
   C --> D[規則引擎<br>判斷與計算]
   D --> E[報告<br>法條・算式・證據<br>調解申請書草稿]
@@ -34,7 +37,8 @@ flowchart LR
 **AI 不判斷合不合法，也不計算金額。**
 
 - **讀資料**：Gemini 視覺模型只把照片轉成文字，輸出受 JSON Schema 約束，填回資料表讓使用者確認。
-- **判斷**：確定性的規則引擎依日期套用各年度的最低工資和國定假日，每條規則都連到全國法規資料庫的原文。
+- **判斷**：確定性的規則引擎依日期套用各年度的最低工資和國定假日。報告裡每條法條都附條文原文、版本日期和全國法規資料庫的連結，最低工資另附勞動部公告。
+- **年份由程式決定**：照片上的日期照抄，沒寫年份時由程式判斷，跨年的班表（12 月到隔年 1 月）會分到正確的年度。
 - **只問會改變結果的題目**：程式把每個可能的答案代進規則引擎各算一次，結果不同才問。不影響結果的題目也會列出來。
 - **三道寫死在程式裡的關卡**：
   1. 使用者按「確認資料」前，AI 助理拿不到規則引擎的結果。
@@ -72,12 +76,16 @@ flowchart LR
 
 完整報告在 [`samples/lin_xiaomei.output.md`](samples/lin_xiaomei.output.md)，包含證據清單和勞資爭議調解申請書草稿。
 
+跨年範例：同一位林小美在 2026-12-28 到 2027-01-10 上班，時薪 196 元。1 月 1 日起最低工資調成 205 元，開國紀念日那天上班也要加倍，估計少給 **1,678 元**（補足最低工資 243 元＋國定假日加倍 1,435 元）。報告在 [`samples/lin_xiaomei_new_year.output.md`](samples/lin_xiaomei_new_year.output.md)。
+
 ## 其他功能
 
 - 證據清單，以及照高雄市政府勞工局表單格式產生的調解申請書草稿
 - 申請書草稿後面附「爭點整理」：說明請求金額只算了確定的項目，並列出還沒確定、會影響判斷的事實（例如店家算不算輪班制），讓調解人一眼看到雙方要談什麼
-- 1955 專線、各地勞工局和法律扶助基金會的轉介資訊
+- 1955 專線、22 個縣市勞工局和法律扶助基金會的轉介資訊，每個電話和網址都附官方來源
 - 越南文、印尼文、泰文介面（機器翻譯草稿，畫面上會標示）
+- 結果頁可以用 LINE 分享給朋友；分享出去的只有網址，不含班表
+- 匿名試用統計：只記健檢次數和「看得懂嗎」的回饋選項次數，不存班表、姓名或金額
 
 ## 自己跑起來
 
@@ -99,6 +107,8 @@ Windows 的 PowerShell、Linux 和 WSL 都用同一組指令，在 Windows 11 �
 
 沒有 Gemini 金鑰時，表單模式的健檢照常可用。要讀照片或用 AI 助理，先設定環境變數 `GEMINI_API_KEY` 再啟動。照片和對話會傳給 Google Gemini 處理，示範時請用虛構資料。
 
+要做成不需要伺服器的線上試用版，或部署 LINE 官方帳號機器人，步驟在 [README_dev.md](README_dev.md)。
+
 不開網頁，直接在命令列跑範例：
 
 ```bash
@@ -111,7 +121,7 @@ uv run python -m labor_radar samples/lin_xiaomei.json
 uv run pytest -q
 ```
 
-共 372 個測試。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。
+共 593 個測試，輸出紀錄在 [`samples/pytest_output.txt`](samples/pytest_output.txt)。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。
 
 ## 企劃書寫的功能，在程式哪裡
 
@@ -130,5 +140,17 @@ uv run pytest -q
 | 證據清單、調解申請書草稿、轉介 | `labor_radar/report.py`、`paperwork.py`、`referrals.py` |
 | 申請書草稿附爭點整理 | `labor_radar/paperwork.py` 的 `disputes` |
 | 網頁 | `labor_radar/web.py`（FastAPI）、`labor_radar/static/` |
+
+初賽後新增的功能：
+
+| 功能 | 程式與紀錄 |
+|---|---|
+| 照片上的日期照抄，年份和跨年由程式判斷 | `labor_radar/draft.py` |
+| 法條原文、版本日期與連結；最低工資的公告來源 | `labor_radar/rules/law.py`、`labor_radar/rules/sources.md` |
+| 22 縣市勞工局，每列附官方來源 | `labor_radar/data/local_offices.json`、`labor_radar/referrals.py` |
+| 不需要伺服器的線上試用版 | `tools/build_static.py`、`tools/static/` |
+| LINE 官方帳號拍照健檢 | `tools/build_line_bot.py`、`tools/line/line_bot.template.gs` |
+| 匿名試用統計 | `labor_radar/stats.py`、`tools/static/stats.gs` |
+| 對建好的網站做瀏覽器檢查 | `tools/check_layout.py`、`check_share.py`、`check_static_stats.py`、`check_law_links.py`、`check_line_link.py` |
 
 各模組的細節、每年要更新的資料、新增規則的步驟，見 [README_dev.md](README_dev.md)。
