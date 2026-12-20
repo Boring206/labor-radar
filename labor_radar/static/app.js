@@ -160,14 +160,56 @@ function showErrors(problems) {
   box.replaceChildren(el("strong", { text: tr("ui.error") }), el("ul", {}, ...problems.map((p) => el("li", { text: p }))));
 }
 
+const LAW_SINGLE = "https://law.moj.gov.tw/LawClass/LawSingle.aspx";
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// 把文字裡的「法名＋第 N 條」與沿用前文的「第 N 條」轉成全國法規資料庫連結。
+function linkLaws(text) {
+  const laws = meta?.laws ?? {};
+  const names = Object.keys(laws).sort((a, b) => b.length - a.length).map(escapeRegExp);
+  const pattern = names.length
+    ? new RegExp(`(?:(${names.join("|")})\\s*)?第\\s*(\\d+(?:-\\d+)?)\\s*條(?:\\s*第\\s*\\d+\\s*項)?`, "g")
+    : /()第\s*(\d+(?:-\d+)?)\s*條(?:\s*第\s*\d+\s*項)?/g;
+  const nodes = [];
+  let last = 0;
+  let current = laws["勞動基準法"] ?? "N0030001";
+  for (const m of text.matchAll(pattern)) {
+    if (m.index > last) nodes.push(text.slice(last, m.index));
+    if (m[1]) current = laws[m[1]];
+    nodes.push(el("a", {
+      href: `${LAW_SINGLE}?pcode=${current}&flno=${m[2]}`,
+      target: "_blank",
+      rel: "noopener",
+      text: m[0],
+    }));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) nodes.push(text.slice(last));
+  return nodes;
+}
+
+function citationDetails(c) {
+  return el("details", { class: "law" },
+    el("summary", {}, el("a", { href: c.url, target: "_blank", rel: "noopener", tabindex: "-1", text: c.label })),
+    el("div", { class: "law-text", text: c.text }),
+    el("div", { class: "law-meta" },
+      el("a", { href: c.url, target: "_blank", rel: "noopener", text: tr("label.law_original") }),
+      el("span", { text: tr("label.law_as_of", { date: c.as_of }) })));
+}
+
 function findingCard(item, index) {
-  const citations = el("p", { class: "citations" }, `${tr("label.citations")}：`,
-    ...item.citations.flatMap((c, i) => [i ? "、" : "", el("a", { href: c.url, target: "_blank", rel: "noopener", text: c.label })]));
+  const citations = el("div", { class: "citations" },
+    el("span", { class: "citations-label", text: `${tr("label.citations")}：` }),
+    ...item.citations.map(citationDetails));
+  const sources = item.sources?.length
+    ? el("p", { class: "sources" }, `${tr("label.sources")}：`,
+        ...item.sources.flatMap((s, i) => [i ? "、" : "", el("a", { href: s.url, target: "_blank", rel: "noopener", text: s.label })]))
+    : null;
   const calcs = item.calcs.length
-    ? el("table", { class: "calc" }, ...item.calcs.map((c) => el("tr", {}, el("td", { text: c.text }), el("td", { class: "num", text: `${c.amount} ${tr("label.ntd")}` }))))
+    ? el("table", { class: "calc" }, ...item.calcs.map((c) => el("tr", {}, el("td", {}, ...linkLaws(c.text)), el("td", { class: "num", text: `${c.amount} ${tr("label.ntd")}` }))))
     : null;
   const why = item.why_human.length
-    ? el("div", { class: "why" }, el("strong", { text: tr("label.why_human") }), el("ul", {}, ...item.why_human.map((w) => el("li", { text: w }))))
+    ? el("div", { class: "why" }, el("strong", { text: tr("label.why_human") }), el("ul", {}, ...item.why_human.map((w) => el("li", {}, ...linkLaws(w)))))
     : null;
   return el("article", { class: `finding ${item.verdict}` },
     el("span", { class: "idx", text: String(index + 1).padStart(2, "0") }),
@@ -175,7 +217,7 @@ function findingCard(item, index) {
       el("header", {},
         el("div", {}, el("span", { class: "badge", text: tr(`verdict.${item.verdict}`) }), el("h4", { text: item.title })),
         item.amount ? el("span", { class: "amount", text: `${item.amount} ${tr("label.ntd")}` }) : null),
-      el("p", { text: item.explanation }), why, calcs, citations));
+      el("p", {}, ...linkLaws(item.explanation)), why, calcs, citations, sources));
 }
 
 // English eyebrows are decoration only; the heading itself is translated.
@@ -286,22 +328,22 @@ function renderResult(view, target = $("result"), scroll = true) {
   if (!view.violations.length && !view.needs_human.length) parts.push(section(id("violations"), tr("section.violations"), el("p", { text: tr("summary.none") })));
   const claim = view.claim;
   if (claim.complete) {
-    const rows = claim.lines.map((l) => el("tr", {}, el("td", { text: l.text }), el("td", { class: "num", text: `${l.amount} ${tr("label.ntd")}` })));
+    const rows = claim.lines.map((l) => el("tr", {}, el("td", {}, ...linkLaws(l.text)), el("td", { class: "num", text: `${l.amount} ${tr("label.ntd")}` })));
     rows.push(el("tr", { class: "total" }, el("td", { text: tr("claim.required") }), el("td", { class: "num", text: `${claim.required} ${tr("label.ntd")}` })));
     rows.push(el("tr", {}, el("td", { text: claim.paid_label }), el("td", { class: "num", text: `− ${claim.paid} ${tr("label.ntd")}` })));
     rows.push(el("tr", { class: "total big" }, el("td", { text: tr("claim.shortfall") }), el("td", { class: "num", text: `${Number(claim.shortfall).toLocaleString()} ${tr("label.ntd")}` })));
     parts.push(section(id("claim"), tr("section.claim"), el("table", { class: "calc" }, ...rows),
       claim.possible_extra ? el("p", { class: "hint", text: `${claim.possible_label}：${claim.possible_extra} ${tr("label.ntd")}` }) : null,
       claim.settled_message ? el("p", { text: claim.settled_message }) : null,
-      el("p", { class: "hint", text: claim.rate_note })));
+      el("p", { class: "hint" }, ...linkLaws(claim.rate_note))));
   } else {
     parts.push(section(id("claim"), tr("section.claim"), el("p", { text: claim.message })));
   }
   const draft = splitDraft(view.mediation_draft);
   if (draft.disputes) parts.push(section(id("disputes"), tr("section.disputes"), disputeBlock(draft.disputes)));
   parts.push(section(id("evidence"), tr("section.evidence"), el("ul", { class: "checklist" },
-    ...view.evidence.map((e) => el("li", {}, el("label", {}, el("input", { type: "checkbox" }), el("span", { text: e })))))));
-  if (view.not_checked.length) parts.push(section(id("not-checked"), tr("section.not_checked"), el("ul", {}, ...view.not_checked.map((n) => el("li", { text: n })))));
+    ...view.evidence.map((e) => el("li", {}, el("label", {}, el("input", { type: "checkbox" }), el("span", {}, ...linkLaws(e))))))));
+  if (view.not_checked.length) parts.push(section(id("not-checked"), tr("section.not_checked"), el("ul", {}, ...view.not_checked.map((n) => el("li", {}, ...linkLaws(n))))));
   parts.push(section(id("mediation"), tr("section.mediation"), el("pre", { class: "draft", text: draft.form }),
     actionButton(tr("ui.download_draft"), "secondary", () => downloadDraft(view))));
   parts.push(section(id("referrals"), tr("section.referrals"), el("ul", { class: "referrals" }, ...view.referrals.map((r) =>
