@@ -13,7 +13,8 @@ CITIES = ["臺北市", "新北市", "桃園市", "臺中市", "臺南市", "高�
           "新竹縣", "苗栗縣", "彰化縣", "南投縣", "雲林縣", "嘉義縣", "屏東縣", "宜蘭縣", "花蓮縣",
           "臺東縣", "澎湖縣", "金門縣", "連江縣"]
 LANGS = ["zh-TW", "vi", "id", "th"]
-PHONE = re.compile(r"^\(0\d{1,3}\)\d{3,4}-\d{4}(#\d+)?$")
+# Subscriber numbers run 5 to 8 digits: 苗栗 037, 臺東 089 and 金門 082 use 6, 連江 0836 uses 5.
+PHONE = re.compile(r"^\(0\d{1,3}\)(\d{3,4}-\d{3,4}|\d{5})(#\d+)?$")
 DATA = Path(referrals.__file__).parent / "data" / "local_offices.json"
 
 
@@ -22,7 +23,7 @@ def test_each_city_and_county_has_its_own_labor_office(city):
     office = referrals.local_office(city)
     assert office is not None
     assert PHONE.match(office.phone), office.phone
-    assert re.match(r"^https://[^/]+\.gov\.tw/", office.url), office.url
+    assert re.match(r"^https://[^/]+\.gov\.(tw|taipei)/", office.url), office.url
 
 
 def test_the_offices_are_all_different():
@@ -70,6 +71,6 @@ def test_every_office_says_where_its_number_was_read():
     assert sorted(r["city"] for r in rows) == sorted(CITIES)
     for row in rows:
         assert set(row) == {"city", "name", "phone", "address", "url", "source", "checked"}
-        assert row["source"].startswith("https://") and ".gov.tw/" in row["source"]
+        assert row["source"].startswith("https://") and re.search(r"\.gov\.(tw|taipei)/", row["source"])
         assert re.match(r"^2026-12-\d{2}$", row["checked"])
         assert row["address"].startswith(row["city"][:2]) or row["address"].startswith(row["city"][:2].replace("臺", "台"))

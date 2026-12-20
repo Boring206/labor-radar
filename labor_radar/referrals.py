@@ -1,6 +1,9 @@
 """Where to get help. Every entry was read from the linked page on 2026-11-01."""
 
+from collections import Counter
 from dataclasses import dataclass
+import json
+from pathlib import Path
 
 from labor_radar.i18n import t
 
@@ -10,6 +13,8 @@ class Referral:
     key: str
     phone: str
     url: str
+    name: str = ""
+    address: str = ""
 
 
 HOTLINE_1955 = Referral(
@@ -19,22 +24,35 @@ HOTLINE_1955 = Referral(
 LEGAL_AID = Referral("laf", "412-8518", "https://www.laf.org.tw/service-project-detail/9")
 LOCAL_OFFICES = "https://www.mol.gov.tw/media/jmbfdmzt/勞資爭議調解仲裁申請-承辦單位聯繫資訊一覽表.pdf"
 
+_DATA_FILE = Path(__file__).parent / "data" / "local_offices.json"
 LOCAL: dict[str, Referral] = {
-    "高雄市": Referral("local.kaohsiung", "(07)812-4613", "https://labor.kcg.gov.tw/cp.aspx?n=29690B60441433D1"),
+    row["city"]: Referral("local.office", row["phone"], row["url"], row["name"], row["address"])
+    for row in json.loads(_DATA_FILE.read_text(encoding="utf-8"))
+}
+
+_SHORT_COUNTS = Counter(city[:-1] for city in LOCAL)
+_ALIASES: dict[str, Referral] = {
+    **LOCAL,
+    **{city[:-1]: ref for city, ref in LOCAL.items() if _SHORT_COUNTS[city[:-1]] == 1},
 }
 
 
+def local_office(city: str) -> Referral | None:
+    return _ALIASES.get(city.strip().replace("台", "臺"))
+
+
 def _entry(lang: str, referral: Referral) -> dict:
+    params = {"name": referral.name, "phone": referral.phone, "address": referral.address}
     return {
-        "name": t(lang, f"referral.{referral.key}"),
-        "detail": t(lang, f"referral.{referral.key}.detail", phone=referral.phone),
+        "name": t(lang, f"referral.{referral.key}", **params),
+        "detail": t(lang, f"referral.{referral.key}.detail", **params),
         "phone": referral.phone,
         "url": referral.url,
     }
 
 
 def for_city(lang: str, city: str) -> list[dict]:
-    local = LOCAL.get(city)
+    local = local_office(city)
     entries = [_entry(lang, HOTLINE_1955)]
     if local:
         entries.append(_entry(lang, local))
