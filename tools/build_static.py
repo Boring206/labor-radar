@@ -2,7 +2,10 @@
 the rule engine as a zip that tools/static/engine-worker.js runs in Pyodide. No server, no key:
 photo reading and the AI assistant are off, and a schedule never leaves the device.
 
-    uv run python tools/build_static.py <out_dir>
+    uv run python tools/build_static.py <out_dir> [--base <url where out_dir is served>]
+
+--base only changes index.html: its styles and scripts load from that address, so the page can
+sit on one host and the rest of the site on a CDN.
 
 Before writing anything it runs both samples through the zipped engine in a clean interpreter
 that cannot import fastapi or httpx, and stops unless the answers equal the server's."""
@@ -75,7 +78,7 @@ def same_answers_as_the_server(engine: Path, records: list[dict]) -> None:
         raise SystemExit("the zipped engine answers differently from the server; nothing written")
 
 
-def main(out: Path) -> None:
+def main(out: Path, base: str = "") -> None:
     samples = [json.loads((ROOT / "samples" / name).read_text(encoding="utf-8"))
                for name in ("lin_xiaomei.json", "lin_xiaomei_new_year.json")]
     if out.exists():
@@ -98,10 +101,12 @@ def main(out: Path) -> None:
     anchor = '<script src="/static/app.js'
     if page.count(anchor) != 1:
         raise SystemExit("index.html no longer loads /static/app.js exactly once")
-    page = page.replace(anchor, '<script src="/static/browser-api.js?v=1"></script>\n  ' + anchor)
+    page = page.replace(anchor, '<script src="/static/browser-api.js?v=2"></script>\n  ' + anchor)
+    page = page.replace('="/static/', f'="{base.rstrip("/")}/static/')
     (out / "index.html").write_text(page, encoding="utf-8")
     print(f"built {out} ({sum(1 for p in out.rglob('*') if p.is_file())} files)")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve())
+    args = sys.argv[1:]
+    main(Path(args[0]).resolve(), args[args.index("--base") + 1] if "--base" in args else "")
