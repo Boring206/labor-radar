@@ -1,7 +1,9 @@
 """Acceptance check: the link the LINE bot replies with opens the online trial with the photo's schedule
 already in the form, waiting for the worker to confirm it; one tap on the check button gives the result.
 
-    uv run --with playwright python tools/check_line_link.py --chrome <chromium path>
+    uv run --with playwright python tools/check_line_link.py --chrome <chromium path> [--url <deployed site>]
+Without --url it builds the site and serves it locally. With --url it checks a deployed copy and
+blocks the usage counter, so a check run is not counted as a worker's check.
 Exit code 0 when every check passes; each failure is printed.
 """
 import argparse
@@ -44,9 +46,66 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+def open_page(browser, width: int):
+    page = browser.new_page(viewport={"width": width, "height": 860})
+    page.route("https://script.google.com/**", lambda route: route.fulfill(
+        json={"checks": 0, "feedback": 0}, headers={"Access-Control-Allow-Origin": "*"}))
+    return page
+
+
+def run(base: str, chrome: str | None, check) -> None:
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=chrome)
+        for width, padded in ((375, True), (1366, False)):
+            tag = f"{width}{'' if padded else ', unpadded'}"
+            page = open_page(browser, width)
+            errors: list[str] = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+            page.goto(base + "#line=" + fragment(MODEL_TEXT, padded))
+            try:
+                page.wait_for_function("document.querySelectorAll('#shift-rows tr').length >= 3", timeout=60000)
+            except Exception:
+                pass
+            dates = page.eval_on_selector_all("#shift-rows [name=date]", "els => els.map(e => e.value)")
+            check([d[5:] for d in dates] == ["12-30", "12-31", "01-01"], f"{tag}: the three readable shifts are in the form {dates}")
+            check(len(dates) == 3 and int(dates[2][:4]) == int(dates[1][:4]) + 1, f"{tag}: 1/1 falls in the year after 12/31")
+            check(page.input_value("#agreed_wage") == "196", f"{tag}: the hourly wage is filled in")
+            check(page.input_value("#employer_name") == "虛構咖啡", f"{tag}: the employer is filled in")
+            status = page.inner_text("#upload-status")
+            check(LOADED in status, f"{tag}: the status says the schedule came from LINE ({status!r})")
+            check("右下角被手指擋住" in status and "01-0?" in status, f"{tag}: the status lists what could not be read")
+            check(page.evaluate("location.hash") == "", f"{tag}: the schedule is taken out of the address")
+            check(page.locator("#result .result-hero").count() == 0, f"{tag}: no result before the worker confirms")
+            overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+            check(overflow <= 0, f"{tag}: page does not scroll sideways ({overflow}px)")
+            page.click("#check")
+            try:
+                page.wait_for_selector("#result .result-hero", timeout=60000)
+            except Exception:
+                pass
+            check("最低工資" in page.inner_text("#result"), f"{tag}: the check finds the 1/1 minimum wage gap")
+            check(errors == [], f"{tag}: no console errors {errors}")
+            page.close()
+
+        page = open_page(browser, 375)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(base + "#line=%%%not-base64")
+        try:
+            page.wait_for_function(f"document.querySelector('#upload-status').textContent.includes('{BROKEN}')", timeout=30000)
+        except Exception:
+            pass
+        check(page.locator("#shift-rows tr").count() == 0, "broken link: nothing is added to the form")
+        check(BROKEN in page.inner_text("#upload-status"), "broken link: the status tells the worker to resend in LINE")
+        check(errors == [], f"broken link: no page errors {errors}")
+        browser.close()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--chrome", default=None)
+    parser.add_argument("--url", default=None, help="check this deployed site instead of a local build")
     args = parser.parse_args()
     failures: list[str] = []
 
@@ -55,64 +114,21 @@ def main() -> int:
         if not ok:
             failures.append(what)
 
-    port = free_port()
-    with tempfile.TemporaryDirectory() as tmp:
-        site = Path(tmp) / "site"
-        build_static.main(site, line_oa="https://lin.ee/test-oa")
-        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
-        handler.log_message = lambda *a: None
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        base = f"http://127.0.0.1:{port}/"
-        try:
-            with sync_playwright() as p:
-                browser = p.chromium.launch(executable_path=args.chrome)
-                for width, padded in ((375, True), (1366, False)):
-                    tag = f"{width}{'' if padded else ', unpadded'}"
-                    page = browser.new_page(viewport={"width": width, "height": 860})
-                    errors: list[str] = []
-                    page.on("pageerror", lambda e: errors.append(str(e)))
-                    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-                    page.goto(base + "#line=" + fragment(MODEL_TEXT, padded))
-                    try:
-                        page.wait_for_function("document.querySelectorAll('#shift-rows tr').length >= 3", timeout=60000)
-                    except Exception:
-                        pass
-                    dates = page.eval_on_selector_all("#shift-rows [name=date]", "els => els.map(e => e.value)")
-                    check([d[5:] for d in dates] == ["12-30", "12-31", "01-01"], f"{tag}: the three readable shifts are in the form {dates}")
-                    check(len(dates) == 3 and int(dates[2][:4]) == int(dates[1][:4]) + 1, f"{tag}: 1/1 falls in the year after 12/31")
-                    check(page.input_value("#agreed_wage") == "196", f"{tag}: the hourly wage is filled in")
-                    check(page.input_value("#employer_name") == "虛構咖啡", f"{tag}: the employer is filled in")
-                    status = page.inner_text("#upload-status")
-                    check(LOADED in status, f"{tag}: the status says the schedule came from LINE ({status!r})")
-                    check("右下角被手指擋住" in status and "01-0?" in status, f"{tag}: the status lists what could not be read")
-                    check(page.evaluate("location.hash") == "", f"{tag}: the schedule is taken out of the address")
-                    check(page.locator("#result .result-hero").count() == 0, f"{tag}: no result before the worker confirms")
-                    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-                    check(overflow <= 0, f"{tag}: page does not scroll sideways ({overflow}px)")
-                    page.click("#check")
-                    try:
-                        page.wait_for_selector("#result .result-hero", timeout=60000)
-                    except Exception:
-                        pass
-                    check("最低工資" in page.inner_text("#result"), f"{tag}: the check finds the 1/1 minimum wage gap")
-                    check(errors == [], f"{tag}: no console errors {errors}")
-                    page.close()
-
-                page = browser.new_page(viewport={"width": 375, "height": 860})
-                errors = []
-                page.on("pageerror", lambda e: errors.append(str(e)))
-                page.goto(base + "#line=%%%not-base64")
-                try:
-                    page.wait_for_function(f"document.querySelector('#upload-status').textContent.includes('{BROKEN}')", timeout=30000)
-                except Exception:
-                    pass
-                check(page.locator("#shift-rows tr").count() == 0, "broken link: nothing is added to the form")
-                check(BROKEN in page.inner_text("#upload-status"), "broken link: the status tells the worker to resend in LINE")
-                check(errors == [], f"broken link: no page errors {errors}")
-                browser.close()
-        finally:
-            server.shutdown()
+    if args.url:
+        run(args.url, args.chrome, check)
+    else:
+        port = free_port()
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site"
+            build_static.main(site, line_oa="https://lin.ee/test-oa")
+            handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
+            handler.log_message = lambda *a: None
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                run(f"http://127.0.0.1:{port}/", args.chrome, check)
+            finally:
+                server.shutdown()
     print("PASS" if not failures else f"FAILED {len(failures)}")
     return 1 if failures else 0
 

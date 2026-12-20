@@ -55,8 +55,12 @@ uv run python tools/build_static.py <輸出資料夾> [--stats-url <Apps Script 
    - `WEBHOOK_KEY`：自訂的隨機密鑰字串（用於驗證 Webhook 來源）。
    - `GEMINI_MODEL`（選填）：覆寫預設模型。
 4. 選擇 Deploy > New deployment > Web app（部署 → 新增部署作業 → 網頁應用程式），Execute as: Me（執行身分：我），Who has access: Anyone（存取權：所有人），複製產生的 `/exec` 網址。
-5. 到 LINE Developers Console 的 Messaging API 設定，將 Webhook URL 設為 `<exec 網址>?k=<WEBHOOK_KEY>`，並開啟「Use webhook」。
+5. 到 LINE Developers Console 的 Messaging API 設定，將 Webhook URL 設為 `<exec 網址>?k=<WEBHOOK_KEY>`，並開啟「Use webhook」。按 Verify 會顯示 302 錯誤：Apps Script 處理完請求後會轉址，`doPost` 照常執行，可以在專案的「執行項目」看到這次呼叫。
 6. 到 LINE Official Account Manager（官方帳號管理後台）關閉「自動回應訊息」（Auto-reply）。
+7. 線上試用版更新後，用同一支檢查程式確認 LINE 連結能帶入表單（會擋掉使用統計，不算進健檢次數）：
+   ```bash
+   uv run --with playwright python tools/check_line_link.py --chrome <chromium 路徑> --url <線上試用版網址>
+   ```
 
 ## 測試與範例
 
