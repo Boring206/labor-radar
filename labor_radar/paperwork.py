@@ -3,11 +3,13 @@
 Fields follow 高雄市政府勞工局「勞資爭議調解申請書(1150513新版)」 and 勞資爭議處理法 §10.
 """
 
+from dataclasses import replace
+
 from labor_radar import fmt
 from labor_radar.engine import Assessment
 from labor_radar.i18n import fill, t
 from labor_radar.model import PayBasis
-from labor_radar.rules.core import Verdict
+from labor_radar.rules.core import Gate, Verdict
 
 LANG = "zh-TW"
 FORM_URL = (
@@ -45,6 +47,62 @@ def _story(rule_id: str, finding) -> str:
 
 def _or_blank(text: str) -> str:
     return text or BLANK
+
+
+DISPUTE = {
+    Gate.RELATIONSHIP: "雙方是否為勞動基準法上的僱傭關係（申請人是否受對造人指揮監督）",
+    Gate.RESPONSIBILITY_SYSTEM: "申請人是否為依勞動基準法第 84 條之 1 書面約定、並經核備的工作者",
+    Gate.SPECIAL_HOURS: "雙方是否經工會或勞資會議同意，採用變形工時或調整例假",
+    Gate.SHIFT_SYSTEM: "對造人是否實行輪班制，也就是定有數個班別、由勞工分組輪替"
+                       "（勞動部《勞動基準法第34條修法說帖》）",
+    Gate.BREAK_EXCEPTION: "工作是否屬輪班制或有連續性、緊急性，而可以在工作時間內另行調配休息"
+                          "（勞動基準法第 35 條但書）",
+}
+OTHER_DISPUTE = "見健檢報告「需要專人判斷」一節"
+
+
+def _dispute_story(rule_id: str, finding) -> str:
+    """The facts behind a needs_human finding, told like the violations in 四."""
+    variant = finding.variant.removesuffix("_if_rotating")
+    story = _story(rule_id, replace(finding, variant=variant))
+    return story.replace("更換班次之間", "兩班之間") if variant != finding.variant else story
+
+
+def disputes(assessment: Assessment) -> list[str]:
+    """附件 爭點整理: why the requested amount is a floor, and which facts are still open.
+
+    Empty when there is nothing to settle beyond the amount itself."""
+    record = assessment.record
+    claim = assessment.claim
+    open_items = assessment.findings(Verdict.NEEDS_HUMAN)
+    week_unknown = record.employment.week_starts_on is None
+    if not (open_items or week_unknown or claim.paid_assumed):
+        return []
+    lines = ["附件　爭點整理（供調解人參考，不是申請書的正式欄位）", "一、請求金額怎麼算"]
+    basis = []
+    if claim.shortfall:
+        parts = list(dict.fromkeys(t(LANG, f"rule.{f.rule_id}.title") for f in claim.components))
+        if claim.paid is not None and claim.base is not None and claim.paid < claim.base.amount:
+            parts.insert(0, "約定工資未付足的部分")
+        held = "尚待確認的事項沒有算進去。" if open_items else ""
+        basis.append(f"請求金額 {int(fmt.round_ntd(claim.shortfall)):,} 元只計入依班表和法條可以直接算出的項目："
+                     f"{'、'.join(parts)}。{held}")
+    if week_unknown:
+        basis.append("申請人不清楚 7 日週期從星期幾起算，已就 7 種起算日分別計算，採金額最低的一種。")
+    if claim.paid_assumed:
+        basis.append("沒有薪資單，已領金額以約定工資推算。")
+    lines += [f"  {i}. {text}" for i, text in enumerate(basis or ["尚無可以直接算出的金額。"], 1)]
+    lines.append("二、尚待確認、會影響判斷的事實")
+    if not open_items:
+        lines.append("  無。")
+    for i, (rule, finding) in enumerate(open_items, 1):
+        asks = [DISPUTE.get(g, OTHER_DISPUTE) for g in finding.uncertain_gates] or [OTHER_DISPUTE]
+        lines.append(f"  {i}. {t(LANG, f'rule.{rule.id}.title')}（{'、'.join(c.label for c in rule.citations)}）")
+        lines.append(f"     事實：{_dispute_story(rule.id, finding)}")
+        lines += [f"     待確認：{ask}" for ask in dict.fromkeys(asks)]
+        lines.append(f"     如經認定成立：另可請求 {fmt.money(finding.amount)} 元。" if finding.calcs
+                     else "     如經認定成立：不影響請求金額，請雇主今後依法排班。")
+    return lines
 
 
 def mediation_draft(assessment: Assessment) -> str:
@@ -117,6 +175,9 @@ def mediation_draft(assessment: Assessment) -> str:
         "",
         f"申請人簽章：{BLANK}　撰寫人簽章：{BLANK}　日期：{BLANK}",
         "",
-        t(LANG, "mediation.note"),
     ]
+    appendix = disputes(assessment)
+    if appendix:
+        lines += [*appendix, ""]
+    lines.append(t(LANG, "mediation.note"))
     return "\n".join(lines)

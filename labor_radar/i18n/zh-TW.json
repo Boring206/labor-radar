@@ -271,5 +271,19 @@
   "fact.payslips.gross_pay": "薪資單應發金額（元）",
   "fact.payslips.self_reported": "金額是自己記的",
   "fact.shifts": "班次",
-  "label.ntd": "元"
+  "label.ntd": "元",
+  "ui.hero.title": "拍一張班表，算出雇主**少給你**多少錢",
+  "ui.hero.lead": "依 11 項勞基法規定逐條檢查，每一筆金額都附算式和法條原文。看不出結論的，會標成需要專人判斷。",
+  "ui.hero.sample_hint": "第一次用？先載入虛構的範例看看。",
+  "ui.shift.hours": "時數",
+  "ui.shift.total": "共 {count} 筆，{hours} 小時",
+  "ui.result.owed": "估計雇主少給你",
+  "ui.result.none_owed": "沒有算出短少的金額",
+  "section.disputes": "爭點整理",
+  "ui.hero.start": "自己從頭填",
+  "ui.hero.fact_rules": "項勞基法規定逐條檢查",
+  "ui.hero.fact_ai": "筆金額交給 AI 猜，全部照法條算",
+  "ui.hero.fact_lang": "種語言：中、越、印、泰",
+  "ui.hero.demo_label": "畫面數字取自虛構範例：林小美",
+  "ui.hero.name": "勞權**雷達**"
 }
