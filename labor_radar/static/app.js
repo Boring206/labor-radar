@@ -19,10 +19,20 @@ const el = (tag, attrs = {}, ...children) => {
   return node;
 };
 
+// **word** marks the highlighted words of a headline; a newline is a line break. Everything else stays text.
+function richText(text) {
+  const escaped = text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  return escaped.replace(/\*\*(.+?)\*\*/g, "<mark>$1</mark>").replace(/\n/g, "<br>");
+}
+
 async function loadStrings() {
   strings = await (await fetch(`/api/i18n/${lang}`)).json();
   document.documentElement.lang = lang;
-  document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = tr(node.dataset.i18n); });
+  document.querySelectorAll("[data-i18n]").forEach((node) => {
+    const text = tr(node.dataset.i18n);
+    if (node.hasAttribute("data-rich")) node.innerHTML = richText(text);
+    else node.textContent = node.hasAttribute("data-strip-number") ? text.replace(/^\s*\d+[.．、]\s*/, "") : text;
+  });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((node) => { node.placeholder = tr(node.dataset.i18nPlaceholder); });
   document.querySelectorAll("select[data-options]").forEach((select) => {
     const current = select.value;
@@ -37,18 +47,47 @@ async function loadStrings() {
   const info = meta.languages.find((l) => l.code === lang);
   $("draft-banner").hidden = !info?.draft;
   $("draft-banner").textContent = tr("ui.draft_banner");
+  updateShiftHours();
+}
+
+// Hours a shift lasts, as the engine counts them: an end at or before the start runs past midnight.
+function shiftMinutes(row) {
+  const value = (name) => row.querySelector(`[name=${name}]`).value;
+  const [start, end] = [value("start"), value("end")];
+  if (!start || !end) return null;
+  const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  let span = toMin(end) - toMin(start);
+  if (span <= 0) span += 24 * 60;
+  return Math.max(0, span - Number(value("break_minutes") || 0));
+}
+
+const fmtHours = (minutes) => String(Math.round((minutes / 60) * 100) / 100);
+
+function updateShiftHours() {
+  if (!$("shift-total")) return;
+  const rows = [...$("shift-rows").querySelectorAll("tr")];
+  let total = 0, counted = 0;
+  for (const row of rows) {
+    const minutes = shiftMinutes(row);
+    row.querySelector("td.hours").textContent = minutes === null ? "—" : fmtHours(minutes);
+    if (minutes !== null && row.querySelector("[name=date]").value) { total += minutes; counted += 1; }
+  }
+  $("shift-total").textContent = counted ? tr("ui.shift.total", { count: counted, hours: fmtHours(total) }) : "";
 }
 
 function shiftRow(shift = { date: "", start: "", end: "", break_minutes: 0 }) {
   const input = (type, name, value) => el("input", { type, name, value: value ?? "" });
   const remove = el("button", { type: "button", class: "link", text: tr("ui.remove") });
+  const cell = (key, child) => el("td", { "data-label": tr(key) }, child);
   const row = el("tr", {},
-    el("td", {}, input("date", "date", shift.date)),
-    el("td", {}, input("time", "start", shift.start)),
-    el("td", {}, input("time", "end", shift.end)),
-    el("td", {}, input("number", "break_minutes", shift.break_minutes ?? 0)),
+    cell("ui.shift.date", input("date", "date", shift.date)),
+    cell("ui.shift.start", input("time", "start", shift.start)),
+    cell("ui.shift.end", input("time", "end", shift.end)),
+    cell("ui.shift.break", input("number", "break_minutes", shift.break_minutes ?? 0)),
+    el("td", { class: "hours", "data-label": tr("ui.shift.hours") }),
     el("td", {}, remove));
-  remove.addEventListener("click", () => row.remove());
+  remove.addEventListener("click", () => { row.remove(); updateShiftHours(); });
+  row.addEventListener("input", updateShiftHours);
   return row;
 }
 
@@ -64,6 +103,7 @@ function fillForm(record) {
   $("domestic_worker").checked = !!job.domestic_worker;
   for (const field of FIELDS) if (job[field]) $(field).value = job[field];
   $("shift-rows").replaceChildren(...(record.shifts ?? []).map(shiftRow));
+  updateShiftHours();
   const slip = record.payslips?.[0];
   $("gross_pay").value = slip?.gross_pay ?? "";
   $("self_reported").checked = !!slip?.self_reported;
@@ -104,7 +144,7 @@ function showErrors(problems) {
   box.replaceChildren(el("strong", { text: tr("ui.error") }), el("ul", {}, ...problems.map((p) => el("li", { text: p }))));
 }
 
-function findingCard(item) {
+function findingCard(item, index) {
   const citations = el("p", { class: "citations" }, `${tr("label.citations")}：`,
     ...item.citations.flatMap((c, i) => [i ? "、" : "", el("a", { href: c.url, target: "_blank", rel: "noopener", text: c.label })]));
   const calcs = item.calcs.length
@@ -114,63 +154,129 @@ function findingCard(item) {
     ? el("div", { class: "why" }, el("strong", { text: tr("label.why_human") }), el("ul", {}, ...item.why_human.map((w) => el("li", { text: w }))))
     : null;
   return el("article", { class: `finding ${item.verdict}` },
-    el("header", {}, el("span", { class: "badge", text: tr(`verdict.${item.verdict}`) }), el("h4", { text: item.title }),
-      item.amount ? el("span", { class: "amount", text: `${item.amount} ${tr("label.ntd")}` }) : null),
-    el("p", { text: item.explanation }), why, calcs, citations);
+    el("span", { class: "idx", text: String(index + 1).padStart(2, "0") }),
+    el("div", { class: "finding-body" },
+      el("header", {},
+        el("div", {}, el("span", { class: "badge", text: tr(`verdict.${item.verdict}`) }), el("h4", { text: item.title })),
+        item.amount ? el("span", { class: "amount", text: `${item.amount} ${tr("label.ntd")}` }) : null),
+      el("p", { text: item.explanation }), why, calcs, citations));
 }
 
-function section(title, ...children) {
-  return el("section", { class: "card result-part" }, el("h3", { text: title }), ...children);
+// English eyebrows are decoration only; the heading itself is translated.
+const EYEBROW = { violations: "VIOLATIONS", needs_human: "NEEDS REVIEW", notes: "NOTES", claim: "THE MATH",
+  disputes: "DISPUTED FACTS", evidence: "EVIDENCE", "not-checked": "NOT CHECKED", mediation: "MEDIATION DRAFT", referrals: "GET HELP" };
+
+function section(id, title, ...children) {
+  const key = id.replace(/^[a-z]+-result-|^result-/, "");
+  return el("section", { class: "card result-part", id },
+    el("div", { class: "part-head" }, el("p", { class: "eyebrow", text: EYEBROW[key] ?? "" }), el("h3", { text: title })),
+    el("div", { class: "body" }, ...children));
+}
+
+function downloadDraft(view) {
+  const blob = new Blob([view.mediation_draft], { type: "text/plain;charset=utf-8" });
+  el("a", { href: URL.createObjectURL(blob), download: "勞資爭議調解申請書草稿.txt" }).click();
+}
+
+function actionButton(text, cls, onClick) {
+  const button = el("button", { type: "button", class: cls, text });
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+// The draft is always Traditional Chinese. Its 爭點整理 appendix is shown on its own, right after the amount.
+const DISPUTE_MARK = "附件　爭點整理";
+
+function splitDraft(draft) {
+  const at = draft.indexOf(DISPUTE_MARK);
+  if (at < 0) return { form: draft, disputes: null };
+  const [appendix, ...rest] = draft.slice(at).split("\n\n");
+  return { form: [draft.slice(0, at).trimEnd(), ...rest].join("\n\n"), disputes: appendix };
+}
+
+function disputeBlock(text) {
+  const lines = text.split("\n");
+  return el("div", { class: "disputes" }, ...lines.slice(1).map((line) => {
+    const t = line.trim();
+    if (/^[一二三四五]、/.test(t)) return el("h4", { text: t });
+    const ask = t.startsWith("待確認：");
+    return el("p", { class: ask ? "ask" : /^\d+\./.test(t) ? "item" : "detail", text: t });
+  }));
+}
+
+const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
+
+function resultHero(view) {
+  const claim = view.claim;
+  const owes = claim.complete && !claim.settled;
+  const amount = owes
+    ? el("p", { class: "owed" }, Number(claim.shortfall).toLocaleString(), el("small", { text: tr("label.ntd") }))
+    : el("p", { class: "owed zero", text: claim.settled_message ?? claim.message ?? tr("ui.result.none_owed") });
+  const stat = (key, count) => el("div", { class: `stat ${key}` }, el("i", { class: `dot ${key}` }), el("b", { text: String(count) }), el("span", { text: tr(`verdict.${key}`) }));
+  return el("div", { class: "result-hero card" },
+    el("div", { class: "hero-amount" },
+      el("p", { class: "eyebrow", text: "YOUR RESULT" }),
+      owes ? el("p", { class: "owed-label", text: tr("ui.result.owed") }) : null, amount,
+      el("p", { class: "who", text: `${view.worker} / ${view.employer}　${view.period.start} ~ ${view.period.end}` })),
+    el("div", {},
+      el("div", { class: "stats" }, stat("violation", view.violations.length), stat("needs_human", view.needs_human.length)),
+      el("div", { class: "result-actions" },
+        actionButton(tr("ui.download_draft"), "primary", () => downloadDraft(view)),
+        actionButton(tr("ui.print"), "secondary", () => window.print()))));
 }
 
 function renderResult(view, target = $("result"), scroll = true) {
-  const parts = [section(tr("section.summary"), ...view.summary.map((s) => el("p", { class: "summary", text: s })))];
+  const id = (name) => `${target.id}-${name}`;
+  const parts = [];
   for (const [key, title] of [["violations", "section.violations"], ["needs_human", "section.needs_human"], ["notes", "section.notes"]]) {
-    if (view[key].length) parts.push(section(tr(title), ...view[key].map(findingCard)));
+    if (view[key].length) parts.push(section(id(key), tr(title), ...view[key].map((item, i) => findingCard(item, i))));
   }
-  if (!view.violations.length && !view.needs_human.length) parts.push(section(tr("section.violations"), el("p", { text: tr("summary.none") })));
+  if (!view.violations.length && !view.needs_human.length) parts.push(section(id("violations"), tr("section.violations"), el("p", { text: tr("summary.none") })));
   const claim = view.claim;
   if (claim.complete) {
     const rows = claim.lines.map((l) => el("tr", {}, el("td", { text: l.text }), el("td", { class: "num", text: `${l.amount} ${tr("label.ntd")}` })));
     rows.push(el("tr", { class: "total" }, el("td", { text: tr("claim.required") }), el("td", { class: "num", text: `${claim.required} ${tr("label.ntd")}` })));
     rows.push(el("tr", {}, el("td", { text: claim.paid_label }), el("td", { class: "num", text: `− ${claim.paid} ${tr("label.ntd")}` })));
     rows.push(el("tr", { class: "total big" }, el("td", { text: tr("claim.shortfall") }), el("td", { class: "num", text: `${Number(claim.shortfall).toLocaleString()} ${tr("label.ntd")}` })));
-    parts.push(section(tr("section.claim"), el("table", { class: "calc" }, ...rows),
+    parts.push(section(id("claim"), tr("section.claim"), el("table", { class: "calc" }, ...rows),
       claim.possible_extra ? el("p", { class: "hint", text: `${claim.possible_label}：${claim.possible_extra} ${tr("label.ntd")}` }) : null,
       claim.settled_message ? el("p", { text: claim.settled_message }) : null,
       el("p", { class: "hint", text: claim.rate_note })));
   } else {
-    parts.push(section(tr("section.claim"), el("p", { text: claim.message })));
+    parts.push(section(id("claim"), tr("section.claim"), el("p", { text: claim.message })));
   }
-  parts.push(section(tr("section.evidence"), el("ul", { class: "checklist" },
-    ...view.evidence.map((e) => el("li", {}, el("label", {}, el("input", { type: "checkbox" }), ` ${e}`))))));
-  if (view.not_checked.length) parts.push(section(tr("section.not_checked"), el("ul", {}, ...view.not_checked.map((n) => el("li", { text: n })))));
-  const download = el("button", { type: "button", class: "secondary", text: tr("ui.download_draft") });
-  download.addEventListener("click", () => {
-    const blob = new Blob([view.mediation_draft], { type: "text/plain;charset=utf-8" });
-    const link = el("a", { href: URL.createObjectURL(blob), download: "勞資爭議調解申請書草稿.txt" });
-    link.click();
-  });
-  parts.push(section(tr("section.mediation"), el("pre", { class: "draft", text: view.mediation_draft }), download));
-  parts.push(section(tr("section.referrals"), el("ul", { class: "referrals" }, ...view.referrals.map((r) =>
-    el("li", {}, el("strong", { text: r.name }), el("p", { text: r.detail }), el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.url }))))));
-  const print = el("button", { type: "button", class: "secondary", text: tr("ui.print") });
-  print.addEventListener("click", () => window.print());
-  parts.push(el("p", { class: "disclaimer" }, view.disclaimer), print);
-  target.replaceChildren(...parts);
+  const draft = splitDraft(view.mediation_draft);
+  if (draft.disputes) parts.push(section(id("disputes"), tr("section.disputes"), disputeBlock(draft.disputes)));
+  parts.push(section(id("evidence"), tr("section.evidence"), el("ul", { class: "checklist" },
+    ...view.evidence.map((e) => el("li", {}, el("label", {}, el("input", { type: "checkbox" }), el("span", { text: e })))))));
+  if (view.not_checked.length) parts.push(section(id("not-checked"), tr("section.not_checked"), el("ul", {}, ...view.not_checked.map((n) => el("li", { text: n })))));
+  parts.push(section(id("mediation"), tr("section.mediation"), el("pre", { class: "draft", text: draft.form }),
+    actionButton(tr("ui.download_draft"), "secondary", () => downloadDraft(view))));
+  parts.push(section(id("referrals"), tr("section.referrals"), el("ul", { class: "referrals" }, ...view.referrals.map((r) =>
+    el("li", {}, el("span", { class: "tile", text: String(view.referrals.indexOf(r) + 1).padStart(2, "0") }),
+      el("strong", { text: r.name }), el("p", { text: r.detail }),
+      el("a", { href: r.url, target: "_blank", rel: "noopener" }, el("span", { text: host(r.url) }), el("i", { class: "go", text: "→" })))))));
+  const jump = el("nav", { class: "jump" }, ...parts.map((p) =>
+    el("a", { href: `#${p.id}`, text: p.querySelector("h3").textContent })));
+  const blocks = [resultHero(view), jump, ...parts, el("p", { class: "disclaimer" }, view.disclaimer)];
+  blocks.forEach((block, i) => { block.classList.add("reveal"); block.style.setProperty("--i", Math.min(i, 8)); });
+  target.replaceChildren(...blocks);
   target.hidden = false;
   if (scroll) target.scrollIntoView({ behavior: "smooth" });
 }
 
 async function runCheck() {
-  const details = document.querySelector("details");
+  const details = $("json").closest("details");
   const record = details.open ? safeJson($("json").value) : readForm();
-  if (!record) return showErrors(["JSON"]);
+  if (!record) { showErrors(["JSON"]); return $("errors").scrollIntoView({ behavior: "smooth", block: "center" }); }
   const response = await fetch(`/api/check?lang=${encodeURIComponent(lang)}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(record),
   });
   const body = await response.json();
-  if (!response.ok) return showErrors(Array.isArray(body.detail) ? body.detail : [JSON.stringify(body.detail)]);
+  if (!response.ok) {
+    showErrors(Array.isArray(body.detail) ? body.detail : [JSON.stringify(body.detail)]);
+    return $("errors").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
   showErrors([]);
   $("json").value = JSON.stringify(record, null, 2);
   renderResult(body);
@@ -210,12 +316,33 @@ async function init() {
   $("lang").addEventListener("change", async (e) => {
     lang = e.target.value; localStorage.setItem("lang", lang); await loadStrings(); window.onLangChange?.();
   });
-  $("sample").addEventListener("click", () => fillForm(meta.sample));
+  $("sample").addEventListener("click", () => {
+    fillForm(meta.sample);
+    $("job-card").scrollIntoView({ behavior: "smooth" });
+    $("job-card").classList.remove("flash"); void $("job-card").offsetWidth; $("job-card").classList.add("flash");
+  });
   $("add-shift").addEventListener("click", () => $("shift-rows").append(shiftRow()));
   $("check").addEventListener("click", runCheck);
   $("extract").addEventListener("click", runExtract);
+  watchSteps();
   window.initAgent?.();
   $("json").addEventListener("change", () => { const r = safeJson($("json").value); if (r) fillForm(r); });
+}
+
+// The current step is the last one whose top has passed 40% of the window.
+function watchSteps() {
+  const links = [...document.querySelectorAll(".steps-nav a")];
+  if (!links.length) return;
+  let pending = false;
+  const update = () => {
+    pending = false;
+    const line = window.innerHeight * 0.4;
+    let current = links[0];
+    for (const a of links) if ($(a.dataset.step).getBoundingClientRect().top <= line) current = a;
+    links.forEach((a) => a.classList.toggle("current", a === current));
+  };
+  window.addEventListener("scroll", () => { if (!pending) { pending = true; requestAnimationFrame(update); } }, { passive: true });
+  update();
 }
 
 init();
