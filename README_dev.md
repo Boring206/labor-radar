@@ -69,9 +69,10 @@ uv run pytest -q
 uv run python -m labor_radar samples/lin_xiaomei.json          # Markdown 報告
 uv run python -m labor_radar samples/lin_xiaomei.json --json   # 完整 JSON
 uv run python -m labor_radar samples/lin_xiaomei.json --lang vi
+uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 ```
 
-已錄好的輸出在 `samples/lin_xiaomei.output.md`。Gemini 讀示範照片的實際結果在 `samples/schedule_lin_xiaomei.extracted.json`。
+已錄好的輸出在 `samples/lin_xiaomei.output.md`、`samples/lin_xiaomei.output.json`、`samples/lin_xiaomei_new_year.output.md`，測試紀錄在 `samples/pytest_output.txt`（`uv run pytest -v --no-header -p no:cacheprovider` 產生）。Gemini 讀示範照片的實際結果在 `samples/schedule_lin_xiaomei.extracted.json`。
 
 ## 程式結構
 
@@ -81,7 +82,7 @@ uv run python -m labor_radar samples/lin_xiaomei.json --lang vi
 | `labor_radar/intake.py` | 唯一的輸入邊界。表單、JSON 檔或 AI 讀出的資料都在這裡驗證，轉成 `WorkRecord` |
 | `labor_radar/draft.py` | Gemini 轉錄提示詞、JSON Schema 與草稿解析器（不含 HTTP 相依，供伺服器與線上試用版共用） |
 | `labor_radar/extraction.py` | Gemini 視覺模型。只轉錄，輸出受 JSON Schema 約束，結果填回表單讓使用者確認 |
-| `labor_radar/rules/law.py` | 法條引用與全國法規資料庫連結 |
+| `labor_radar/rules/law.py` | 法條引用：全國法規資料庫連結、條文原文、版本日期；最低工資的公告來源 |
 | `labor_radar/rules/minimum_wage.py` | 最低工資年度表，含 `pending_approval` 狀態 |
 | `labor_radar/rules/holidays.py` | 國定假日表（紀念日及節日實施條例，實際日期） |
 | `labor_radar/rules/ledger.py` | 日帳：班次歸日、7 日週期（起算日由 engine 指定）、休息日推定、平日每小時工資額 |
@@ -93,6 +94,11 @@ uv run python -m labor_radar samples/lin_xiaomei.json --lang vi
 | `labor_radar/i18n/*.json` | 介面字串。`zh-TW` 是基準，`vi`、`id`、`th` 是機器翻譯草稿 |
 | `labor_radar/web.py`、`static/` | FastAPI 與前端 |
 | `labor_radar/agent/`、`static/agent.js` | AI 助理（代理人），見下方「AI 助理」 |
+| `labor_radar/stats.py` | 匿名試用統計，見上方「匿名試用統計」 |
+| `labor_radar/data/local_offices.json` | 22 縣市勞工局的電話與網址，每列附官方來源 |
+| `tools/build_static.py`、`tools/static/` | 線上試用版的建置腳本、Web Worker 與統計用 Apps Script |
+| `tools/build_line_bot.py`、`tools/line/` | 產生 LINE 官方帳號機器人的 Apps Script |
+| `tools/check_*.py` | 用瀏覽器檢查建好的網站：版面、分享、統計、法條連結、LINE 連結 |
 
 ## 每年要更新的資料
 

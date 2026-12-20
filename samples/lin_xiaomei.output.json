@@ -23,15 +23,27 @@
       "citations": [
         {
           "label": "最低工資法第5條",
-          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030028&flno=5"
+          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030028&flno=5",
+          "text": "勞工與雇主雙方議定之工資，不得低於最低工資；其議定之工資低於最低工資者，以本法所定之最低工資為其工資數額。",
+          "as_of": "民國 112 年 12 月 27 日"
         },
         {
           "label": "勞動基準法第21條第1項",
-          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=21"
+          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=21",
+          "text": "工資由勞雇雙方議定之。但不得低於基本工資。\n前項基本工資，由中央主管機關設基本工資審議委員會擬訂後，報請行政院核定之。\n前項基本工資審議委員會之組織及其審議程序等事項，由中央主管機關另以辦法定之。",
+          "as_of": "民國 113 年 07 月 31 日"
         },
         {
           "label": "最低工資法第18條",
-          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030028&flno=18"
+          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030028&flno=18",
+          "text": "本法施行後，其他法規關於基本工資之規定，適用本法最低工資之規定。",
+          "as_of": "民國 112 年 12 月 27 日"
+        }
+      ],
+      "sources": [
+        {
+          "label": "2026-01-01 起最低工資每小時 196 元（勞動部公告）",
+          "url": "https://www.mol.gov.tw/1607/28162/28166/28180/99861/28184/29016/"
         }
       ],
       "dates": [
@@ -61,9 +73,12 @@
       "citations": [
         {
           "label": "勞動基準法第35條",
-          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=35"
+          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=35",
+          "text": "勞工繼續工作四小時，至少應有三十分鐘之休息。但實行輪班制或其工作有連續性或緊急性者，雇主得在工作時間內，另行調配其休息時間。",
+          "as_of": "民國 113 年 07 月 31 日"
         }
       ],
+      "sources": [],
       "dates": [
         "2026-10-05",
         "2026-10-07",
@@ -85,21 +100,30 @@
       "citations": [
         {
           "label": "勞動基準法第37條第1項",
-          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=37"
+          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=37",
+          "text": "內政部所定應放假之紀念日、節日、勞動節及其他中央主管機關指定應放假日，均應休假。\n中華民國一百零五年十二月六日修正之前項規定，自一百零六年一月一日施行。",
+          "as_of": "民國 113 年 07 月 31 日"
         },
         {
           "label": "勞動基準法第39條",
-          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=39"
+          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=39",
+          "text": "第三十六條所定之例假、休息日、第三十七條所定之休假及第三十八條所定之特別休假，工資應由雇主照給。雇主經徵得勞工同意於休假日工作者，工資應加倍發給。因季節性關係有趕工必要，經勞工或工會同意照常工作者，亦同。",
+          "as_of": "民國 113 年 07 月 31 日"
         },
         {
           "label": "紀念日及節日實施條例第4條",
-          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=D0020095&flno=4"
+          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=D0020095&flno=4",
+          "text": "下列紀念日均放假一日，其餘均不放假：\n一、中華民國開國紀念日。\n二、和平紀念日。\n三、孔子誕辰紀念日。\n四、國慶日。\n五、臺灣光復暨金門古寧頭大捷紀念日。\n六、行憲紀念日。",
+          "as_of": "民國 114 年 05 月 28 日"
         },
         {
           "label": "紀念日及節日實施條例第6條",
-          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=D0020095&flno=6"
+          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=D0020095&flno=6",
+          "text": "前條所列節日之放假依下列規定辦理：\n一、除夕及春節：自農曆十二月末日之前一日至翌年一月三日，放假五日。\n二、兒童節、清明節、勞動節、端午節、教師節及中秋節：均放假一日。\n三、原住民族歲時祭儀：由原住民依其族別歲時祭儀擇定三日放假。\n四、消防節及警察節：依主管機關規定放假。\n五、軍人節：依國防部規定放假。\n六、海巡節：依海洋委員會規定放假。\n兒童節與清明節同一日時，於前一日放假。但逢星期四時，於後一日放假。\n第一項以外之節日，均不放假。",
+          "as_of": "民國 114 年 05 月 28 日"
         }
       ],
+      "sources": [],
       "dates": [
         "2026-10-10"
       ],
@@ -122,9 +146,12 @@
       "citations": [
         {
           "label": "勞動基準法第34條第2項",
-          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=34"
+          "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=34",
+          "text": "勞工工作採輪班制者，其工作班次，每週更換一次。但經勞工同意者不在此限。\n依前項更換班次時，至少應有連續十一小時之休息時間。但因工作特性或特殊原因，經中央目的事業主管機關商請中央主管機關公告者，得變更休息時間不少於連續八小時。\n雇主依前項但書規定變更休息時間者，應經工會同意，如事業單位無工會者，經勞資會議同意後，始得為之。雇主僱用勞工人數在三十人以上者，應報當地主管機關備查。",
+          "as_of": "民國 113 年 07 月 31 日"
         }
       ],
+      "sources": [],
       "dates": [
         "2026-10-07",
         "2026-10-08"
@@ -183,7 +210,7 @@
     },
     {
       "name": "高雄市政府勞工局",
-      "detail": "電話 (07)812-4613，地址：高雄市前鎮區鎮中路 6 號，週一到週五 8:00–12:00、13:30–17:30。勞資爭議調解向勞務提供地的勞工局申請，調解不收費。",
+      "detail": "電話 (07)812-4613，地址：高雄市前鎮區鎮中路6號。勞資爭議調解向勞務提供地（你工作的地方）的勞工局申請，調解不收費。",
       "phone": "(07)812-4613",
       "url": "https://labor.kcg.gov.tw/cp.aspx?n=29690B60441433D1"
     },
