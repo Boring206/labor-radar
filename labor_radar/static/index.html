@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>勞權雷達</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/style.css?v=16">
+  <link rel="stylesheet" href="/static/style.css?v=20">
 </head>
 <body>
   <div class="glow" aria-hidden="true"></div>
@@ -39,6 +39,9 @@
           <a class="ghost" href="#upload-card"><span data-i18n="ui.hero.start"></span><span class="arrow" aria-hidden="true">→</span></a>
         </div>
         <p class="hint" data-i18n="ui.hero.sample_hint"></p>
+        <div class="hero-sub">
+          <button id="sample-new-year" type="button" class="new-year" data-i18n="ui.sample_new_year"></button>
+        </div>
         <ul class="hero-facts">
           <li><b>11</b><span data-i18n="ui.hero.fact_rules"></span></li>
           <li><b>0</b><span data-i18n="ui.hero.fact_ai"></span></li>
@@ -181,8 +184,11 @@
     </details>
     <section id="agent-result" class="result" hidden></section>
   </main>
-  <footer data-i18n="disclaimer.long"></footer>
-  <script src="/static/app.js?v=16"></script>
+  <footer>
+    <p id="stats-count" class="stats-count" hidden></p>
+    <p class="footer-disclaimer" data-i18n="disclaimer.long"></p>
+  </footer>
+  <script src="/static/app.js?v=23"></script>
   <script src="/static/agent.js?v=16"></script>
 </body>
 </html>

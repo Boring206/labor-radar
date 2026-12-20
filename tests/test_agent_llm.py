@@ -41,7 +41,7 @@ def test_the_request_carries_the_system_prompt_tools_and_the_key_in_a_header(mon
     assert body["tools"] == [{"functionDeclarations": DECL}]
     assert body["toolConfig"] == {"functionCallingConfig": {"mode": "AUTO"}}
     assert request["headers"] == {"x-goog-api-key": "test-key"} and "test-key" not in json.dumps(body)
-    assert request["url"].endswith("/models/gemini-2.5-flash:generateContent")
+    assert request["url"].endswith("/models/gemini-3.5-flash-lite:generateContent")
     assert step.text == "你好" and step.calls == ()
 
 

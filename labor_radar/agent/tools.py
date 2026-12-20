@@ -274,7 +274,7 @@ def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
     if ctx.attachment is None:
         return _error(case, "no file is attached to this message")
     try:
-        draft = extraction.extract(ctx.attachment.data, ctx.attachment.mime, ctx.today.year)
+        draft = extraction.extract(ctx.attachment.data, ctx.attachment.mime, ctx.today)
     except extraction.ExtractionError as error:
         return _error(case, str(error))
     new = case.model_copy(deep=True)
@@ -311,6 +311,7 @@ def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
         "shifts_in_document": len(draft.shifts),
         "hourly_wage": draft.hourly_wage, "monthly_wage": draft.monthly_wage, "gross_pay": draft.gross_pay,
         "unreadable": [u[:200] for u in draft.unreadable[:MAX_UNREADABLE]],
+        "years_guessed_from_today": draft.year_adjusted,
         "conflicts": conflicts,
         "rejected": rejected,
         "reminder": "the worker's message may state facts the document does not show; store them with set_facts "

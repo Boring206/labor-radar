@@ -72,12 +72,20 @@ def test_extract_sends_the_schema_and_returns_typed_shifts(monkeypatch):
     assert config["responseMimeType"] == "application/json" and config["responseSchema"] == extraction.RESPONSE_SCHEMA
 
 
-@pytest.mark.parametrize("reply", [
-    {"document_type": "schedule", "shifts": [{"date": "十月七日", "start": "17:00", "end": "23:00"}], "unreadable": []},
-    {"document_type": "schedule", "shifts": [{"date": "2026-10-07", "start": "25:00", "end": "23:00"}], "unreadable": []},
-])
-def test_extract_rejects_model_output_that_breaks_the_schema(monkeypatch, reply):
-    _fake_gemini(monkeypatch, reply)
+def test_extract_keeps_the_shifts_that_read_and_lists_the_ones_that_do_not(monkeypatch):
+    _fake_gemini(monkeypatch, {"document_type": "schedule", "unreadable": [], "pay_period_start": "10/5", "shifts": [
+        {"date": "10/7", "start": "17:00", "end": "23:00"},
+        {"date": "十月八日", "start": "17:00", "end": "23:00"},
+        {"date": "2026-10-09", "start": "25:00", "end": "23:00"},
+    ]})
+    body = client.post("/api/extract", files={"file": ("a.png", PNG, "image/png")}).json()
+    assert [s["date"][5:] for s in body["shifts"]] == ["10-07"]
+    assert body["pay_period_start"][5:] == "10-05"
+    assert "十月八日" in body["unreadable"][0] and "25:00" in body["unreadable"][1]
+
+
+def test_extract_refuses_output_that_is_not_a_draft(monkeypatch):
+    _fake_gemini(monkeypatch, {"shifts": [], "unreadable": []})
     response = client.post("/api/extract", files={"file": ("a.png", PNG, "image/png")})
     assert response.status_code == 502
 
@@ -91,5 +99,32 @@ def test_extract_refuses_files_it_should_not_send(monkeypatch):
 def test_sample_record_is_served_for_the_demo():
     meta = client.get("/api/meta").json()
     assert meta["sample"]["worker"]["name"] == "林小美"
+    assert meta["sample_new_year"]["period"] == {"start": "2026-12-28", "end": "2027-01-10"}
     assert {l["code"] for l in meta["languages"]} >= {"zh-TW", "vi", "id", "th"}
     json.dumps(meta)
+
+
+def test_new_year_sample_applies_the_2027_minimum_wage_from_january_first():
+    record = client.get("/api/meta").json()["sample_new_year"]
+    body = client.post("/api/check?lang=zh-TW", json=record).json()
+    assert [v["rule_id"] for v in body["violations"]] == ["minimum_wage", "rest_break", "holiday_pay"]
+    assert "1,678" in client.post("/api/check.md?lang=zh-TW", json=record).text
+
+
+def test_extract_places_a_yearless_january_after_the_december_it_follows(monkeypatch):
+    from labor_radar import web
+
+    class Today(web.date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 30)
+
+    monkeypatch.setattr(web, "date", Today)
+    _fake_gemini(monkeypatch, {"document_type": "schedule", "unreadable": [], "shifts": [
+        {"date": "12-30", "start": "17:00", "end": "22:00"},
+        {"date": "01-01", "start": "10:00", "end": "18:00"},
+    ]})
+    body = client.post("/api/extract", files={"file": ("a.png", PNG, "image/png")}).json()
+    assert [s["date"] for s in body["shifts"]] == ["2026-12-30", "2027-01-01"]
+    assert body["year_adjusted"] is True
+

@@ -1,0 +1,29 @@
+{
+  "worker": {"name": "林小美", "address": "高雄市三民區（虛構）", "phone": "0900-000-000"},
+  "employer": {"name": "好喝手搖飲三民店（虛構）", "address": "高雄市三民區（虛構）", "representative": "王老闆（虛構）"},
+  "city": "高雄市",
+  "employment": {
+    "pay_basis": "hourly",
+    "agreed_wage": 196,
+    "relationship": "employee",
+    "domestic_worker": false,
+    "shift_system": "flexible",
+    "special_hours_arrangement": "no",
+    "responsibility_system": "no",
+    "overtime_consent": "unknown",
+    "week_starts_on": "monday"
+  },
+  "period": {"start": "2026-12-28", "end": "2027-01-10"},
+  "shifts": [
+    {"date": "2026-12-28", "start": "17:00", "end": "22:00"},
+    {"date": "2026-12-30", "start": "17:00", "end": "22:00"},
+    {"date": "2027-01-01", "start": "10:00", "end": "18:00", "break_minutes": 60},
+    {"date": "2027-01-04", "start": "17:00", "end": "22:00"},
+    {"date": "2027-01-06", "start": "17:00", "end": "22:00"},
+    {"date": "2027-01-08", "start": "17:00", "end": "22:00"},
+    {"date": "2027-01-09", "start": "12:00", "end": "17:00"}
+  ],
+  "payslips": [
+    {"period": {"start": "2026-12-28", "end": "2027-01-10"}, "gross_pay": 7252, "self_reported": false}
+  ]
+}

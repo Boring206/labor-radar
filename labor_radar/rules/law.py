@@ -1,6 +1,9 @@
 """Article citations. Every one is quoted verbatim in sources.md."""
 
 from dataclasses import dataclass
+from functools import lru_cache
+from importlib import resources
+import re
 
 _PCODES = {
     "勞動基準法": "N0030001",
@@ -9,7 +12,14 @@ _PCODES = {
     "紀念日及節日實施條例": "D0020095",
     "勞資爭議處理法": "N0020007",
     "個人資料保護法": "I0050021",
+    "外送員權益保障及外送平臺管理法": "N0020024",
 }
+
+_DATE_LINE = re.compile(r"^> (.+?)：全國法規資料庫標示日期 (.+)$")
+
+
+def pcodes() -> dict[str, str]:
+    return dict(_PCODES)
 
 
 @dataclass(frozen=True)
@@ -60,9 +70,35 @@ LDA_9 = Citation("勞資爭議處理法", "9")
 LDA_10 = Citation("勞資爭議處理法", "10")
 LDA_11 = Citation("勞資爭議處理法", "11")
 PDPA_8 = Citation("個人資料保護法", "8")
+DELIVERY_1 = Citation("外送員權益保障及外送平臺管理法", "1")
 
 ALL = (
     LSA_21, LSA_23, LSA_24_1, LSA_24_2, LSA_30_1, LSA_30_6, LSA_32_2, LSA_34_2, LSA_35, LSA_36_1, LSA_36_3,
     LSA_37_1, LSA_39, LSA_40, LSA_84_1, RULES_17, RULES_20_1, RULES_22, RULES_22_3, MWA_5, MWA_13, MWA_15, MWA_18,
-    HOLIDAYS_4, HOLIDAYS_6, LDA_9, LDA_10, LDA_11, PDPA_8,
+    HOLIDAYS_4, HOLIDAYS_6, LDA_9, LDA_10, LDA_11, PDPA_8, DELIVERY_1,
 )
+
+
+@lru_cache(maxsize=1)
+def _load_sources() -> tuple[dict[str, str], dict[str, str]]:
+    """從 sources.md 讀取法條原文與全國法規資料庫標示日期（使用 importlib.resources 以相容 zip 打包）。"""
+    raw = resources.files(__package__).joinpath("sources.md").read_text(encoding="utf-8")
+    section = raw.split("\n# ", 1)[0]
+    articles: dict[str, list[str]] = {}
+    dates: dict[str, str] = {}
+    current: str | None = None
+    for line in section.splitlines():
+        if match := _DATE_LINE.match(line):
+            dates[match.group(1)] = match.group(2).strip()
+            current = None
+        elif line.startswith("## "):
+            current = line[3:].strip()
+            articles[current] = []
+        elif current is not None and (line.startswith("> ") or line == ">"):
+            articles[current].append(line[2:])
+    return {k: "\n".join(v) for k, v in articles.items()}, dates
+
+
+def article_text(citation: Citation) -> tuple[str, str]:
+    articles, dates = _load_sources()
+    return articles[f"{citation.law}第{citation.flno}條"], dates[citation.law]
