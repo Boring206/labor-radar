@@ -23,6 +23,18 @@ uv run uvicorn labor_radar.web:app --port 8730
 
 示範照片是 `samples/schedule_lin_xiaomei.jpg`。要換模型，加上 `GEMINI_MODEL=<模型名稱>`，預設是 `gemini-3.5-flash-lite`（2026-12-01 起 Google 把 `gemini-2.5-flash` 自動導向這個模型，所以直接寫實際回答的模型）。
 
+## 匿名試用統計
+
+伺服器版會記錄健檢次數和結果頁「看得懂嗎」的回饋選項次數，頁尾顯示累計次數。只存計數，不存班表、姓名、金額、自由文字、IP 或單筆事件的時間。要在重啟後保留，設定 `LABOR_RADAR_STATS_FILE=<檔案路徑>`；沒設定只放在記憶體。`GET /api/stats` 讀目前的數字。
+
+## 線上試用版（靜態網站）
+
+```bash
+uv run python tools/build_static.py <輸出資料夾>
+```
+
+產生不需要伺服器的網站：規則引擎在瀏覽器的 Web Worker 裡用 Pyodide 執行，班表和薪資不會離開使用者的裝置。照片讀取、AI 助理和試用統計在這個版本關閉。建置前，腳本會在不能載入 fastapi 和 httpx 的乾淨直譯器裡，用打包後的引擎跑兩個範例，答案和伺服器不同就停止。目前放在 Hugging Face 靜態 Space `Boring206/labor-radar`。
+
 ## 測試與範例
 
 ```bash
