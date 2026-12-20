@@ -1,8 +1,11 @@
 const WEEKDAYS = ["unknown", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const FIELDS = ["relationship", "shift_system", "special_hours_arrangement", "responsibility_system",
   "overtime_consent", "pay_basis", "week_starts_on"];
+const FEEDBACK_UNDERSTOOD = ["clear", "partly", "unclear"];
+const FEEDBACK_STUCK = ["hours", "wage", "holiday", "result", "next_step", "none"];
 let strings = {};
 let meta = null;
+let lastStats = null;
 let lang = localStorage.getItem("lang") || "zh-TW";
 
 const $ = (id) => document.getElementById(id);
@@ -48,6 +51,19 @@ async function loadStrings() {
   $("draft-banner").hidden = !info?.draft;
   $("draft-banner").textContent = tr("ui.draft_banner");
   updateShiftHours();
+  renderStats();
+}
+
+function renderStats() {
+  $("stats-count").hidden = !lastStats;
+  if (lastStats) $("stats-count").textContent = tr("ui.stats.count", { n: lastStats.checks.toLocaleString(), since: lastStats.since });
+}
+
+async function loadStats() {
+  if (!meta.stats) return;
+  const response = await fetch("/api/stats").catch(() => null);
+  lastStats = response?.ok ? await response.json() : null;
+  renderStats();
 }
 
 // Hours a shift lasts, as the engine counts them: an end at or before the start runs past midnight.
@@ -225,6 +241,36 @@ function resultHero(view) {
         actionButton(tr("ui.print"), "secondary", () => window.print()))));
 }
 
+// Picks one value from a row of buttons; a second tap on a toggle row clears it.
+function choiceRow(values, label, onPick, toggle = false) {
+  let picked = null;
+  const buttons = values.map((value) => actionButton(label(value), "chip", () => {
+    picked = toggle && picked === value ? null : value;
+    buttons.forEach((b, i) => { b.classList.toggle("selected", values[i] === picked); b.setAttribute("aria-pressed", String(values[i] === picked)); });
+    onPick(picked);
+  }));
+  return el("div", { class: "chip-row" }, ...buttons);
+}
+
+function feedbackCard() {
+  const answer = {};
+  const card = el("section", { class: "card feedback-card" });
+  const send = actionButton(tr("ui.feedback.send"), "primary", async () => {
+    send.disabled = true;
+    await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(answer) }).catch(() => {});
+    card.replaceChildren(el("p", { class: "feedback-thanks", text: tr("ui.feedback.thanks") }));
+  });
+  send.disabled = true;
+  card.append(
+    el("p", { class: "eyebrow", text: "FEEDBACK" }),
+    el("h3", { text: tr("ui.feedback.question") }),
+    choiceRow(FEEDBACK_UNDERSTOOD, (v) => tr(`ui.feedback.${v}`), (v) => { answer.understood = v; send.disabled = false; }),
+    el("p", { class: "hint", text: tr("ui.feedback.stuck_prompt") }),
+    choiceRow(FEEDBACK_STUCK, (v) => tr(`ui.feedback.stuck.${v}`), (v) => { if (v) answer.stuck = v; else delete answer.stuck; }, true),
+    el("div", { class: "row" }, send));
+  return card;
+}
+
 function renderResult(view, target = $("result"), scroll = true) {
   const id = (name) => `${target.id}-${name}`;
   const parts = [];
@@ -258,7 +304,7 @@ function renderResult(view, target = $("result"), scroll = true) {
       el("a", { href: r.url, target: "_blank", rel: "noopener" }, el("span", { text: host(r.url) }), el("i", { class: "go", text: "→" })))))));
   const jump = el("nav", { class: "jump" }, ...parts.map((p) =>
     el("a", { href: `#${p.id}`, text: p.querySelector("h3").textContent })));
-  const blocks = [resultHero(view), jump, ...parts, el("p", { class: "disclaimer" }, view.disclaimer)];
+  const blocks = [resultHero(view), jump, ...parts, meta.stats ? feedbackCard() : null, el("p", { class: "disclaimer" }, view.disclaimer)].filter(Boolean);
   blocks.forEach((block, i) => { block.classList.add("reveal"); block.style.setProperty("--i", Math.min(i, 8)); });
   target.replaceChildren(...blocks);
   target.hidden = false;
@@ -280,6 +326,7 @@ async function runCheck() {
   showErrors([]);
   $("json").value = JSON.stringify(record, null, 2);
   renderResult(body);
+  loadStats();
 }
 
 async function runExtract() {
@@ -311,6 +358,7 @@ async function init() {
   $("lang").replaceChildren(...meta.languages.map((l) => el("option", { value: l.code, text: l.name })));
   $("lang").value = lang;
   await loadStrings();
+  loadStats();
   fillForm({ employment: { relationship: "employee", shift_system: "unknown", special_hours_arrangement: "no",
     responsibility_system: "no", overtime_consent: "unknown", pay_basis: "hourly", week_starts_on: "unknown" }, shifts: [] });
   if (!meta.gemini) { $("extract").disabled = true; $("upload-status").textContent = tr("ui.upload.no_key"); }

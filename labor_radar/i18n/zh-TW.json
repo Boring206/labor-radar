@@ -287,5 +287,19 @@
   "ui.hero.fact_ai": "筆金額交給 AI 猜，全部照法條算",
   "ui.hero.fact_lang": "種語言：中、越、印、泰",
   "ui.hero.demo_label": "畫面數字取自虛構範例：林小美",
-  "ui.hero.name": "勞權**雷達**"
+  "ui.hero.name": "勞權**雷達**",
+  "ui.feedback.question": "這份結果看得懂嗎？",
+  "ui.feedback.clear": "看得懂",
+  "ui.feedback.partly": "部分看得懂",
+  "ui.feedback.unclear": "看不懂",
+  "ui.feedback.stuck_prompt": "哪裡最卡？（可不選）",
+  "ui.feedback.stuck.hours": "工時或班表怎麼填",
+  "ui.feedback.stuck.wage": "時薪或薪資",
+  "ui.feedback.stuck.holiday": "國定假日或例假",
+  "ui.feedback.stuck.result": "結果的說明",
+  "ui.feedback.stuck.next_step": "不知道下一步做什麼",
+  "ui.feedback.stuck.none": "沒有卡住",
+  "ui.feedback.send": "送出",
+  "ui.feedback.thanks": "謝謝！你的回饋只記選項次數，不會存你的班表或薪資。",
+  "ui.stats.count": "已有 {n} 次健檢（{since} 起，只計次數，不存任何資料）"
 }

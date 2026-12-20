@@ -287,5 +287,19 @@
   "ui.hero.fact_ai": "ยอดเงินที่ให้ AI เดา ทุกยอดคำนวณตามตัวบท",
   "ui.hero.fact_lang": "ภาษา: จีน เวียดนาม อินโดนีเซีย ไทย",
   "ui.hero.demo_label": "ตัวเลขในภาพมาจากตัวอย่างสมมติ: หลินเสี่ยวเหม่ย",
-  "ui.hero.name": "**เรดาร์**สิทธิแรงงาน"
+  "ui.hero.name": "**เรดาร์**สิทธิแรงงาน",
+  "ui.feedback.question": "อ่านผลนี้เข้าใจไหม?",
+  "ui.feedback.clear": "เข้าใจ",
+  "ui.feedback.partly": "เข้าใจบางส่วน",
+  "ui.feedback.unclear": "ไม่เข้าใจ",
+  "ui.feedback.stuck_prompt": "ติดขัดตรงไหนมากที่สุด? (ไม่เลือกก็ได้)",
+  "ui.feedback.stuck.hours": "วิธีกรอกชั่วโมงทำงานหรือตารางงาน",
+  "ui.feedback.stuck.wage": "ค่าจ้างรายชั่วโมงหรือเงินเดือน",
+  "ui.feedback.stuck.holiday": "วันหยุดนักขัตฤกษ์หรือวันหยุดประจำสัปดาห์",
+  "ui.feedback.stuck.result": "คำอธิบายผลลัพธ์",
+  "ui.feedback.stuck.next_step": "ไม่รู้ว่าขั้นตอนต่อไปต้องทำอะไร",
+  "ui.feedback.stuck.none": "ไม่ติดขัดตรงไหน",
+  "ui.feedback.send": "ส่ง",
+  "ui.feedback.thanks": "ขอบคุณ! ความคิดเห็นของคุณจะนับแค่จำนวนครั้งที่เลือก ไม่เก็บตารางงานหรือเงินเดือนของคุณ",
+  "ui.stats.count": "มีการตรวจแล้ว {n} ครั้ง (ตั้งแต่ {since} นับเฉพาะจำนวนครั้ง ไม่เก็บข้อมูลใดๆ)"
 }

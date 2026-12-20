@@ -1,16 +1,18 @@
 """Local web app: uv run uvicorn labor_radar.web:app --port 8730"""
 
 import json
+import os
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from labor_radar import extraction, report
+from labor_radar import extraction, report, stats
 from labor_radar.agent import questions
 from labor_radar.agent.case import Case, Phase, fact_table
 from labor_radar.agent.llm import LLM, GeminiLLM
@@ -26,6 +28,7 @@ SAMPLES = HERE.parent / "samples"
 
 app = FastAPI(title="勞權雷達", docs_url="/api/docs")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+STATS = stats.Store(Path(p) if (p := os.environ.get("LABOR_RADAR_STATS_FILE")) else None)
 
 
 @app.get("/", include_in_schema=False)
@@ -40,6 +43,7 @@ def meta() -> dict:
         "languages": languages(),
         "gemini": extraction.available(),
         "agent": extraction.available(),
+        "stats": True,
         "sample": json.loads((SAMPLES / "lin_xiaomei.json").read_text(encoding="utf-8")),
         "sample_new_year": json.loads((SAMPLES / "lin_xiaomei_new_year.json").read_text(encoding="utf-8")),
     }
@@ -59,7 +63,25 @@ def _assess(record: dict):
 
 @app.post("/api/check")
 def check(record: dict = Body(...), lang: str = Query(REFERENCE)) -> dict:
-    return report.render(_assess(record), lang)
+    view = report.render(_assess(record), lang)
+    STATS.count_check()
+    return view
+
+
+class FeedbackIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    understood: Literal[stats.UNDERSTOOD]
+    stuck: Literal[stats.STUCK] | None = None
+
+
+@app.post("/api/feedback", status_code=204)
+def feedback(body: FeedbackIn) -> None:
+    STATS.add_feedback(body.understood, body.stuck)
+
+
+@app.get("/api/stats")
+def get_stats() -> dict:
+    return STATS.snapshot()
 
 
 @app.post("/api/check.md", response_class=PlainTextResponse)
