@@ -24,6 +24,8 @@
   "ui.share.line": "Gửi cho bạn bè qua LINE",
   "ui.share.text": "Mình đã dùng 「勞權雷達」 để kiểm tra miễn phí xem lịch làm việc và tiền lương có bị tính thiếu không, không cần đăng nhập hay tải ứng dụng. Bạn cũng thử kiểm tra xem: {url}",
   "ui.line_oa.add": "Thêm tài khoản LINE chính thức",
+  "ui.line.loaded": "Đã điền nội dung từ ảnh bạn gửi qua LINE. Vui lòng kiểm tra lại ngày, giờ và lương theo giờ, rồi nhấn 「Bắt đầu kiểm tra」.",
+  "ui.line.bad_link": "Không đọc được nội dung từ liên kết LINE này. Vui lòng quay lại LINE và gửi lại ảnh.",
   "ui.json_toggle": "Nâng cao: sửa trực tiếp JSON",
   "ui.check": "Bắt đầu kiểm tra",
   "ui.add_shift": "Thêm một ca",

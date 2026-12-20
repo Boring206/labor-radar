@@ -24,6 +24,8 @@
   "ui.share.line": "Bagikan ke teman lewat LINE",
   "ui.share.text": "Saya pakai 「勞權雷達」 untuk memeriksa gratis apakah jadwal kerja dan gaji saya kurang dibayar, tanpa perlu masuk atau mengunduh aplikasi. Coba periksa juga: {url}",
   "ui.line_oa.add": "Tambah akun resmi LINE",
+  "ui.line.loaded": "Isi foto yang Anda kirim lewat LINE sudah dimasukkan. Periksa kembali tanggal, jam, dan upah per jam, lalu tekan 「Mulai pemeriksaan」.",
+  "ui.line.bad_link": "Tautan LINE ini tidak dapat dibaca. Silakan kembali ke LINE dan kirim ulang fotonya.",
   "ui.json_toggle": "Lanjutan: edit JSON secara langsung",
   "ui.check": "Mulai pemeriksaan",
   "ui.add_shift": "Tambah satu baris",

@@ -23,11 +23,13 @@
     const settle = pending.get(data.id);
     if (settle) { pending.delete(data.id); settle(data); }
   };
-  const ask = (record, lang, markdown) => new Promise((settle) => {
+  const askWorker = (payload) => new Promise((settle) => {
     const id = ++nextId;
     pending.set(id, settle);
-    worker.postMessage({ id, record, lang, markdown });
+    worker.postMessage({ id, ...payload });
   });
+  const ask = (record, lang, markdown) => askWorker({ record, lang, markdown });
+  const askDraft = (text, today) => askWorker({ kind: "draft", text, today });
 
   const toast = (lang) => {
     if (ready) return () => {};
@@ -93,6 +95,16 @@
         const meta = await getMeta();
         if (meta?.stats_url) sendEvent(meta.stats_url, { event: "check" });
       }
+      return respond(out.status, out.body);
+    }
+    if (path === "/api/draft" && method === "POST") {
+      const text = typeof init.body === "string" ? init.body : String(init.body ?? "");
+      if (new TextEncoder().encode(text).length > 20000) return respond(413, { detail: ["draft is larger than 20,000 bytes"] });
+      const done = toast(localStorage.getItem("lang") || "zh-TW");
+      const answer = await askDraft(text, url.searchParams.get("today") || "");
+      done();
+      if (answer.error) return respond(503, { detail: [answer.error] });
+      const out = JSON.parse(answer.out);
       return respond(out.status, out.body);
     }
     if (path === "/api/feedback" && method === "POST") {

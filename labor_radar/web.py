@@ -6,13 +6,13 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from labor_radar import extraction, report, stats
+from labor_radar import draft as draft_parser, extraction, report, stats
 from labor_radar.agent import questions
 from labor_radar.agent.case import Case, Phase, fact_table
 from labor_radar.agent.llm import LLM, GeminiLLM
@@ -96,6 +96,25 @@ def get_stats() -> dict:
 @app.post("/api/check.md", response_class=PlainTextResponse)
 def check_markdown(record: dict = Body(...), lang: str = Query(REFERENCE)) -> str:
     return report.to_markdown(report.render(_assess(record), lang))
+
+
+MAX_DRAFT_BYTES = 20_000
+
+
+@app.post("/api/draft")
+async def draft(request: Request, today: date | None = Query(None)) -> dict:
+    data = await request.body()
+    if len(data) > MAX_DRAFT_BYTES:
+        raise HTTPException(status_code=413, detail="draft is larger than 20,000 bytes")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=422, detail="draft must be UTF-8 text") from None
+    try:
+        parsed = draft_parser.parse_draft(text, today or date.today())
+    except draft_parser.ExtractionError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    return parsed.model_dump(mode="json")
 
 
 @app.post("/api/extract")

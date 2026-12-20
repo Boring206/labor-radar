@@ -24,6 +24,8 @@
   "ui.share.line": "用 LINE 傳給朋友",
   "ui.share.text": "我用「勞權雷達」免費檢查了班表和薪水有沒有被少算，不用登入、不用下載。你也檢查看看：{url}",
   "ui.line_oa.add": "加入 LINE 官方帳號",
+  "ui.line.loaded": "已帶入你在 LINE 傳的照片內容，請確認日期、時間和時薪，再按「開始健檢」。",
+  "ui.line.bad_link": "這個 LINE 連結讀不出內容，請回 LINE 再傳一次照片。",
   "ui.json_toggle": "進階：直接編輯 JSON",
   "ui.check": "開始健檢",
   "ui.add_shift": "新增一筆",

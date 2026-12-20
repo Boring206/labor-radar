@@ -377,15 +377,7 @@ async function runCheck() {
   loadStats();
 }
 
-async function runExtract() {
-  const file = $("photo").files[0];
-  if (!file) return;
-  $("upload-status").textContent = tr("ui.upload.reading");
-  const form = new FormData();
-  form.append("file", file);
-  const response = await fetch("/api/extract", { method: "POST", body: form });
-  const draft = await response.json();
-  if (!response.ok) { $("upload-status").textContent = String(draft.detail); return; }
+function applyDraft(draft) {
   const record = readForm();
   record.shifts = [...record.shifts, ...draft.shifts.map((s) => ({ ...s, start: s.start.slice(0, 5), end: s.end.slice(0, 5), break_minutes: s.break_minutes ?? 0 }))];
   if (draft.worker_name) record.worker.name = draft.worker_name;
@@ -397,8 +389,64 @@ async function runExtract() {
   record.period.end ||= draft.pay_period_end || dates[dates.length - 1] || "";
   if (draft.gross_pay != null) record.payslips = [{ period: record.period, gross_pay: draft.gross_pay, self_reported: false }];
   fillForm(record);
+}
+
+function draftStatus(lead, draft) {
   const notes = draft.year_adjusted ? [tr("ui.upload.year_adjusted")] : [];
-  $("upload-status").textContent = [tr("ui.upload.done", { shifts: draft.shifts.length }), ...notes, ...draft.unreadable].join(" ");
+  return [lead, ...notes, ...draft.unreadable].join(" ");
+}
+
+function localDate() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function decodeBase64Url(input) {
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(input)) return null;
+  const raw = input.replace(/=+$/, "");
+  if (raw.length % 4 === 1) return null;
+  const padded = raw.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (raw.length % 4)) % 4);
+  try {
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+async function loadLineLink() {
+  if (!location.hash.startsWith("#line=")) return;
+  const encoded = location.hash.slice("#line=".length);
+  history.replaceState(null, "", location.pathname + location.search);
+  const text = decodeBase64Url(encoded);
+  if (text === null) { $("upload-status").textContent = tr("ui.line.bad_link"); return; }
+  try {
+    const response = await fetch(`/api/draft?today=${encodeURIComponent(localDate())}`, {
+      method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: text,
+    });
+    if (!response.ok) { $("upload-status").textContent = tr("ui.line.bad_link"); return; }
+    const draft = await response.json();
+    applyDraft(draft);
+    $("upload-status").textContent = draftStatus(tr("ui.line.loaded"), draft);
+    $("upload-card").scrollIntoView({ behavior: "smooth" });
+  } catch {
+    $("upload-status").textContent = tr("ui.line.bad_link");
+  }
+}
+
+async function runExtract() {
+  const file = $("photo").files[0];
+  if (!file) return;
+  $("upload-status").textContent = tr("ui.upload.reading");
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch("/api/extract", { method: "POST", body: form });
+  const draft = await response.json();
+  if (!response.ok) { $("upload-status").textContent = String(draft.detail); return; }
+  applyDraft(draft);
+  $("upload-status").textContent = draftStatus(tr("ui.upload.done", { shifts: draft.shifts.length }), draft);
 }
 
 async function init() {
@@ -436,6 +484,7 @@ async function init() {
     fillForm(preset);
     await runCheck();
   }
+  await loadLineLink();
 }
 
 // The current step is the last one whose top has passed 40% of the window.
