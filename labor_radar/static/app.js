@@ -222,6 +222,11 @@ function disputeBlock(text) {
 
 const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 
+function lineShareUrl() {
+  const url = location.origin + location.pathname;
+  return `https://line.me/R/share?text=${encodeURIComponent(tr("ui.share.text", { url }))}`;
+}
+
 function resultHero(view) {
   const claim = view.claim;
   const owes = claim.complete && !claim.settled;
@@ -238,7 +243,8 @@ function resultHero(view) {
       el("div", { class: "stats" }, stat("violation", view.violations.length), stat("needs_human", view.needs_human.length)),
       el("div", { class: "result-actions" },
         actionButton(tr("ui.download_draft"), "primary", () => downloadDraft(view)),
-        actionButton(tr("ui.print"), "secondary", () => window.print()))));
+        actionButton(tr("ui.print"), "secondary", () => window.print()),
+        el("a", { class: "share-line", href: lineShareUrl(), target: "_blank", rel: "noopener", text: tr("ui.share.line") }))));
 }
 
 // Picks one value from a row of buttons; a second tap on a toggle row clears it.
@@ -358,6 +364,10 @@ async function init() {
   $("lang").replaceChildren(...meta.languages.map((l) => el("option", { value: l.code, text: l.name })));
   $("lang").value = lang;
   await loadStrings();
+  if (typeof meta.line_oa === "string" && meta.line_oa) {
+    $("sample-new-year").insertAdjacentElement("afterend",
+      el("a", { class: "line-oa", href: meta.line_oa, target: "_blank", rel: "noopener", "data-i18n": "ui.line_oa.add", text: tr("ui.line_oa.add") }));
+  }
   loadStats();
   fillForm({ employment: { relationship: "employee", shift_system: "unknown", special_hours_arrangement: "no",
     responsibility_system: "no", overtime_consent: "unknown", pay_basis: "hourly", week_starts_on: "unknown" }, shifts: [] });
@@ -378,6 +388,12 @@ async function init() {
   watchSteps();
   window.initAgent?.();
   $("json").addEventListener("change", () => { const r = safeJson($("json").value); if (r) fillForm(r); });
+  const preset = new Map([["new-year", meta.sample_new_year], ["default", meta.sample]])
+    .get(new URLSearchParams(location.search).get("sample"));
+  if (preset) {
+    fillForm(preset);
+    await runCheck();
+  }
 }
 
 // The current step is the last one whose top has passed 40% of the window.

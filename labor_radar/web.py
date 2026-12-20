@@ -44,6 +44,7 @@ def meta() -> dict:
         "gemini": extraction.available(),
         "agent": extraction.available(),
         "stats": True,
+        "line_oa": os.environ.get("LABOR_RADAR_LINE_OA") or None,
         "sample": json.loads((SAMPLES / "lin_xiaomei.json").read_text(encoding="utf-8")),
         "sample_new_year": json.loads((SAMPLES / "lin_xiaomei_new_year.json").read_text(encoding="utf-8")),
     }
