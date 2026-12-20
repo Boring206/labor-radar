@@ -1,6 +1,8 @@
 // Static build only. Answers the page's /api/* requests inside the browser: the rule engine runs in
 // Pyodide in a Web Worker, so a schedule and a wage never leave the device. Loaded before app.js.
+// The site's files may live on a CDN apart from the page, so every path is resolved from this script.
 (() => {
+  const SITE = new URL("..", document.currentScript.src);
   const WAIT = {
     "zh-TW": "第一次使用，正在手機上準備檢查程式（約 10 秒）…",
     vi: "Lần đầu dùng: đang chuẩn bị công cụ kiểm tra trên máy của bạn (khoảng 10 giây)…",
@@ -8,7 +10,8 @@
     th: "ใช้ครั้งแรก: กำลังเตรียมตัวตรวจบนเครื่องของคุณ (ประมาณ 10 วินาที)…",
   };
   const realFetch = window.fetch.bind(window);
-  const worker = new Worker("/static/engine-worker.js", { type: "module" });
+  const workerUrl = new URL("static/engine-worker.js", SITE);
+  const worker = new Worker(URL.createObjectURL(new Blob([`import "${workerUrl}";`], { type: "text/javascript" })), { type: "module" });
   const pending = new Map();
   let ready = false;
   let nextId = 0;
@@ -41,11 +44,11 @@
     const url = new URL(typeof input === "string" ? input : input.url, location.href);
     if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return realFetch(input, init);
     const path = url.pathname;
-    if (path === "/api/meta") return realFetch("/api/meta.json");
+    if (path === "/api/meta") return realFetch(new URL("api/meta.json", SITE));
     const i18n = path.match(/^\/api\/i18n\/([\w-]+)$/);
     if (i18n) {
-      const catalog = await realFetch(`/api/i18n/${i18n[1]}.json`);
-      return catalog.ok ? catalog : realFetch("/api/i18n/zh-TW.json");
+      const catalog = await realFetch(new URL(`api/i18n/${i18n[1]}.json`, SITE));
+      return catalog.ok ? catalog : realFetch(new URL("api/i18n/zh-TW.json", SITE));
     }
     if (path === "/api/check" || path === "/api/check.md") {
       const lang = url.searchParams.get("lang") || "zh-TW";

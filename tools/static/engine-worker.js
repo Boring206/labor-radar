@@ -4,8 +4,8 @@ import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyod
 const ready = (async () => {
   const py = await loadPyodide();
   await py.loadPackage("pydantic");
-  py.unpackArchive(await (await fetch("/engine.zip")).arrayBuffer(), "zip");
-  py.runPython(await (await fetch("/static/engine_entry.py")).text());
+  py.unpackArchive(await (await fetch(new URL("../engine.zip", import.meta.url))).arrayBuffer(), "zip");
+  py.runPython(await (await fetch(new URL("engine_entry.py", import.meta.url))).text());
   return py.globals.get("check");
 })();
 ready.then(() => postMessage({ ready: true }), () => {});
