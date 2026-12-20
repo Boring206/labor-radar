@@ -75,3 +75,9 @@ def test_a_printed_date_that_does_not_exist_is_listed_for_the_worker():
 
 def test_a_far_away_printed_year_is_left_for_the_intake_checks():
     assert dates(read("9999-12-31", today=date(2026, 12, 20))) == ["9999-12-31"]
+
+
+def test_a_schedule_stays_one_stretch_when_its_dates_straddle_the_two_month_line():
+    # On 2026-12-27 the line is 2027-02-27: 02-27 alone would go to 2027 and 02-28 alone to 2026.
+    placed = dates(read("02-01", "02-15", "02-27", "02-28", today=date(2026, 12, 27)))
+    assert len({d[:4] for d in placed}) == 1 and placed == sorted(placed)

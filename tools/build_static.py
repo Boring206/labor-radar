@@ -50,6 +50,14 @@ TRIAL_TEXT = {
     },
 }
 
+# With a LINE Official Account set, a photo sent there does go to Google Gemini: the privacy line says so.
+LINE_PRIVACY_TEXT = {
+    "zh-TW": "線上試用版：在表單填的班表和薪資只在你的手機或電腦上計算，不會上傳。傳給 LINE 官方帳號的照片會交給 Google Gemini 讀出內容，本工具不保存照片；傳之前請先遮住身分證字號、銀行帳號這類用不到的個資。",
+    "vi": "Bản dùng thử: lịch làm và tiền lương bạn điền vào biểu mẫu chỉ được tính trên máy của bạn, không tải lên. Ảnh gửi cho tài khoản LINE chính thức sẽ được Google Gemini đọc nội dung; công cụ này không lưu ảnh. Trước khi gửi, hãy che số giấy tờ tùy thân và số tài khoản ngân hàng.",
+    "id": "Versi coba: jadwal dan gaji yang Anda isi di formulir hanya dihitung di perangkat Anda dan tidak diunggah. Foto yang dikirim ke akun LINE resmi akan dibaca oleh Google Gemini; alat ini tidak menyimpan foto. Sebelum mengirim, tutupi nomor identitas dan nomor rekening bank.",
+    "th": "เวอร์ชันทดลอง: ตารางงานและค่าจ้างที่กรอกในแบบฟอร์มคำนวณบนเครื่องของคุณเท่านั้น ไม่ถูกอัปโหลด รูปที่ส่งไปยังบัญชี LINE ทางการจะถูกส่งให้ Google Gemini อ่านข้อมูล เครื่องมือนี้ไม่เก็บรูป ก่อนส่งโปรดปิดเลขบัตรประจำตัวและเลขบัญชีธนาคาร",
+}
+
 # With a LINE Official Account set, the upload card points to it: a photo sent there comes back as a link
 # that fills in this form.
 LINE_PHOTO_TEXT = {
@@ -59,11 +67,28 @@ LINE_PHOTO_TEXT = {
     "th": "เวอร์ชันทดลองไม่อ่านรูปโดยตรง: ส่งรูปตารางงานไปที่บัญชี LINE ทางการ 「勞權雷達」 ด้านบน แล้วจะได้ลิงก์ที่กรอกแบบฟอร์มนี้ให้อัตโนมัติ",
 }
 
-SELF_CHECK = """
-import json, sys
+# Run with argv[1] = engine.zip and argv[2] = tools/static/engine_entry.py. Unpacks the zip as the browser
+# does and takes the repo off the path (an editable install puts it there), so a file missing from the zip
+# fails here instead of being read from disk. Call _only_unpacked() after exec-ing the entry file.
+ISOLATE = """
+import json, pathlib, sys, tempfile, zipfile
 sys.modules["fastapi"] = sys.modules["httpx"] = None
-sys.path.insert(0, sys.argv[1])
+_unpacked = pathlib.Path(tempfile.mkdtemp())
+zipfile.ZipFile(sys.argv[1]).extractall(_unpacked)
+_repo = pathlib.Path(sys.argv[2]).resolve().parents[2]
+sys.path[:] = [str(_unpacked)] + [p for p in sys.path if p and pathlib.Path(p).resolve() != _repo]
+sys.meta_path[:] = [f for f in sys.meta_path if "editable" not in repr(f).lower()]
+
+def _only_unpacked():
+    import labor_radar
+    found = [pathlib.Path(p).resolve() for p in labor_radar.__path__]
+    if found != [(_unpacked / "labor_radar").resolve()]:
+        raise SystemExit(f"the engine was imported from {found}, not from the zip")
+"""
+
+SELF_CHECK = ISOLATE + """
 exec(open(sys.argv[2], encoding="utf-8").read())
+_only_unpacked()
 for record in json.loads(sys.stdin.read()):
     print(check(json.dumps(record), "zh-TW", False))
 """
@@ -115,6 +140,7 @@ def main(out: Path, base: str = "", stats_url: str = "", line_oa: str = "") -> N
         catalog = client.get(f"/api/i18n/{lang}").json() | TRIAL_TEXT.get(lang, TRIAL_TEXT["zh-TW"])
         if line_oa:
             catalog["ui.upload.no_key"] = LINE_PHOTO_TEXT.get(lang, LINE_PHOTO_TEXT["zh-TW"])
+            catalog["ui.upload.privacy"] = LINE_PRIVACY_TEXT.get(lang, LINE_PRIVACY_TEXT["zh-TW"])
         (out / "api" / "i18n" / f"{lang}.json").write_text(json.dumps(catalog, ensure_ascii=False), encoding="utf-8")
 
     page = (PACKAGE / "static" / "index.html").read_text(encoding="utf-8")

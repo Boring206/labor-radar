@@ -84,11 +84,9 @@ def test_more_than_twenty_thousand_bytes_is_refused():
     assert post_draft("x" * 20_001).status_code == 413
 
 
-SELF_CHECK = """
-import json, sys
-sys.modules["fastapi"] = sys.modules["httpx"] = None
-sys.path.insert(0, sys.argv[1])
+SELF_CHECK = build_static.ISOLATE + """
 exec(open(sys.argv[2], encoding="utf-8").read())
+_only_unpacked()
 for text in json.loads(sys.stdin.read()):
     print(draft(text, sys.argv[3]))
 """

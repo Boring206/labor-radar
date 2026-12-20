@@ -80,6 +80,7 @@ class Draft(BaseModel):
 
 DATE = re.compile(r"(?:(\d{2,4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?")
 WEEKDAY = re.compile(r"\s*[(（][^)）]*[)）]\s*$")
+ROC_PREFIX = re.compile(r"^(?:中華)?民國\s*")
 TIME = re.compile(r"(\d{1,2}):(\d{2})")
 FUTURE_SLACK = timedelta(days=62)
 
@@ -87,12 +88,18 @@ Written = tuple[int | None, int, int]  # (year as printed or None, month, day)
 
 
 def read_date(written) -> Written | None:
-    """A date as schedules print it: 2026-10-05, 10/5, 10月5日, 10/5（一）, or a ROC year such as 115/10/5."""
-    match = DATE.fullmatch(WEEKDAY.sub("", str(written or "").strip()))
+    """A date as schedules print it: 2026-10-05, 10/5, 10月5日, 10/5（一）, a ROC year such as 115/10/5
+    or 民國115年10月5日, or a receipt's two-digit year such as 26/10/05."""
+    text = WEEKDAY.sub("", str(written or "").strip())
+    roc = bool(ROC_PREFIX.match(text))
+    match = DATE.fullmatch(ROC_PREFIX.sub("", text))
     if not match:
         return None
     year, month, day = (int(g) if g else None for g in match.groups())
-    return (year + 1911 if year is not None and year < 1000 else year), month, day
+    if year is not None and year < 1000:
+        # Three digits are a ROC year. Two digits under 50 are a shortened western year: ROC 49 is 1960.
+        year = year + 2000 if year < 50 and not roc else year + 1911
+    return year, month, day
 
 
 def read_time(written) -> time:
@@ -120,19 +127,23 @@ def place_in_time(written: list[Written | None], today: date) -> tuple[list[date
     around = anchor or today
     guessed_other_year = False
 
-    def place(w: Written) -> date | None:
-        nonlocal guessed_other_year
+    def place(w: Written, near: date | None) -> date | None:
         year, month, day = w
         if year is not None:
             return _real(year, month, day)
         options = [d for y in range(around.year - 4, around.year + 2) if (d := _real(y, month, day))]
-        if anchor:
-            return min(options, key=lambda d: abs(d - anchor), default=None)
-        chosen = max((d for d in options if d <= today + FUTURE_SLACK), default=None)
-        guessed_other_year |= bool(chosen and chosen.year != today.year)
-        return chosen
+        if near:
+            return min(options, key=lambda d: abs(d - near), default=None)
+        return max((d for d in options if d <= today + FUTURE_SLACK), default=None)
 
-    return [place(w) if w else None for w in written], guessed_other_year
+    placed = [place(w, anchor) if w else None for w in written]
+    if anchor is None and (alone := sorted(d for d in placed if d)):
+        # Each date alone can fall on either side of the two-month line (02-27 next year, 02-28 this
+        # year); a schedule is one stretch of time, so all of them go again around their middle one.
+        middle = alone[len(alone) // 2]
+        placed = [place(w, middle) if w else None for w in written]
+        guessed_other_year = any(d and d.year != today.year for d in placed)
+    return placed, guessed_other_year
 
 
 def parse_draft(text: str, today: date) -> Draft:
@@ -165,6 +176,9 @@ def parse_draft(text: str, today: date) -> Draft:
         if raw.get(field) and period[field] is None:
             unreadable.append(f"讀不出薪資期間的日期：{raw[field]}")
     try:
-        return Draft.model_validate({**raw, **period, "shifts": shifts, "unreadable": unreadable, "year_adjusted": guessed})
+        # A wage of 0 is the model's way of writing one it could not find.
+        unprinted = {field: None for field in ("hourly_wage", "monthly_wage") if raw.get(field) == 0}
+        return Draft.model_validate({**raw, **period, **unprinted, "shifts": shifts, "unreadable": unreadable,
+                                     "year_adjusted": guessed})
     except ValidationError as error:
         raise ExtractionError(f"Gemini output did not match the schema: {error.error_count()} problems") from None

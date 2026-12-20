@@ -92,6 +92,10 @@ def run(base: str, chrome: str | None, check) -> None:
             except Exception:
                 pass
             check("最低工資" in page.inner_text("#result"), f"{tag}: the check finds the 1/1 minimum wage gap")
+            page.evaluate("document.querySelector('#shift-rows').replaceChildren()")
+            page.click("#check")
+            check(page.is_hidden("#result") and NO_SHIFTS in page.inner_text("#errors"),
+                  f"{tag}: after the shifts are removed, a refused check hides the earlier result")
             check(errors == [], f"{tag}: no console errors {errors}")
             page.close()
 
