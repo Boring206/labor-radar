@@ -20,7 +20,8 @@ ARTICLE = re.compile(r"第\s*(\d+(?:-\d+)?)\s*條")
 def quoted(label_without_paragraph: str) -> str:
     """The article's lines as sources.md quotes them, without the leading '> '."""
     block = SOURCES.split(f"## {label_without_paragraph}\n", 1)[1].split("\n## ", 1)[0].split("\n# ", 1)[0]
-    return "\n".join(line[2:] for line in block.splitlines() if line.startswith("> "))
+    return "\n".join(line[2:] for line in block.splitlines()
+                     if line.startswith("> ") and "全國法規資料庫標示日期" not in line)
 
 
 def views():

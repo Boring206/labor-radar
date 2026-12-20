@@ -3,7 +3,8 @@
 from labor_radar import fmt, paperwork, referrals
 from labor_radar.engine import Assessment
 from labor_radar.i18n import is_draft, resolve, t
-from labor_radar.model import Employment
+from labor_radar.model import Employment, PayBasis
+from labor_radar.rules import law
 from labor_radar.rules.core import (
     Applicability,
     Calc,
@@ -21,13 +22,35 @@ def _calc(lang: str, calc: Calc) -> dict:
     return {"text": t(lang, calc.template, **calc.params), "amount": fmt.money(calc.amount)}
 
 
-def _item(lang: str, employment: Employment, rule: Rule, finding: Finding) -> dict:
+def _citation(c: law.Citation) -> dict:
+    text, as_of = law.article_text(c)
+    return {"label": c.label, "url": c.url, "text": text, "as_of": as_of}
+
+
+def _sources(lang: str, assessment: Assessment, rule: Rule) -> list[dict]:
+    if rule.id != "minimum_wage":
+        return []
+    hourly = assessment.record.employment.pay_basis is PayBasis.HOURLY
+    key = "label.minimum_wage_hourly_source" if hourly else "label.minimum_wage_monthly_source"
+    rows = dict.fromkeys(d.minimum for d in assessment.ledger.days if d.minimum is not None)
+    return [
+        {
+            "label": t(lang, key, since=fmt.day(r.effective_from), name=r.name,
+                       amount=fmt.money(r.hourly if hourly else r.monthly)),
+            "url": r.source,
+        }
+        for r in rows
+    ]
+
+
+def _item(lang: str, employment: Employment, assessment: Assessment, rule: Rule, finding: Finding) -> dict:
     return {
         "rule_id": rule.id,
         "title": t(lang, f"rule.{rule.id}.title"),
         "verdict": finding.verdict.value,
         "explanation": t(lang, f"rule.{rule.id}.{finding.variant}", **finding.params),
-        "citations": [{"label": c.label, "url": c.url} for c in rule.citations],
+        "citations": [_citation(c) for c in rule.citations],
+        "sources": _sources(lang, assessment, rule),
         "dates": [fmt.day(d) for d in finding.dates],
         "calcs": [_calc(lang, c) for c in finding.calcs],
         "amount": fmt.money(finding.amount) if finding.calcs else None,
@@ -86,7 +109,7 @@ def _notices(lang: str, assessment: Assessment) -> list[str]:
 def render(assessment: Assessment, lang: str = "zh-TW") -> dict:
     lang = resolve(lang)
     employment = assessment.record.employment
-    groups = {v: [_item(lang, employment, r, f) for r, f in assessment.findings(v)] for v in Verdict}
+    groups = {v: [_item(lang, employment, assessment, r, f) for r, f in assessment.findings(v)] for v in Verdict}
     claim = _claim(lang, assessment)
     record = assessment.record
     summary = [t(lang, "summary.counts", violations=len(groups[Verdict.VIOLATION]),
@@ -128,7 +151,11 @@ def to_markdown(view: dict) -> str:
             out.append(item["explanation"])
             out += [f"- 為什麼要專人判斷：{w}" for w in item["why_human"]]
             out += [f"- {c['text']} = {c['amount']} 元" for c in item["calcs"]]
-            out += [f"- 法條連結：{c['url']}" for c in item["citations"]]
+            for c in item["citations"]:
+                out.append(f"- [{c['label']}]({c['url']})（{c['as_of']}）")
+                out += [f"  > {line}" if line else "  >" for line in c["text"].splitlines()]
+            for s in item.get("sources", []):
+                out.append(f"- [{s['label']}]({s['url']})")
             out.append("")
     claim = view["claim"]
     out.append(f"## {t(view['lang'], 'section.claim')}")
