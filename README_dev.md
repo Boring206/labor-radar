@@ -21,7 +21,7 @@ uv run uvicorn labor_radar.web:app --port 8730
 
 照片會傳到 Google 的 Gemini API。依 Gemini API 條款，免費額度送出的內容可能被拿去改進產品、由人工審閱，所以只用虛構照片示範；處理真實勞工的照片前，要改用付費額度（出處見 `labor_radar/rules/sources.md`「Gemini API 的資料使用」）。
 
-示範照片是 `samples/schedule_lin_xiaomei.jpg`。要換模型，加上 `GEMINI_MODEL=<模型名稱>`，預設是 `gemini-2.5-flash`。
+示範照片是 `samples/schedule_lin_xiaomei.jpg`。要換模型，加上 `GEMINI_MODEL=<模型名稱>`，預設是 `gemini-3.5-flash-lite`（2026-12-01 起 Google 把 `gemini-2.5-flash` 自動導向這個模型，所以直接寫實際回答的模型）。
 
 ## 測試與範例
 
@@ -78,7 +78,7 @@ uv run python -m labor_radar samples/lin_xiaomei.json --lang vi
 
 網頁有兩種模式。「表單」模式要使用者自己填法律問題。「AI 助理」模式讓使用者用對話和照片交代工作情況，由助理整理成資料表。
 
-金鑰只從環境變數 `GEMINI_API_KEY` 讀取，模型由 `GEMINI_MODEL` 指定，預設 `gemini-2.5-flash`。沒有金鑰時 `/api/meta` 的 `agent` 為 `false`，`/api/agent/turn` 回 503，AI 助理分頁無法使用，表單模式不受影響。
+金鑰只從環境變數 `GEMINI_API_KEY` 讀取，模型由 `GEMINI_MODEL` 指定，預設 `gemini-3.5-flash-lite`。沒有金鑰時 `/api/meta` 的 `agent` 為 `false`，`/api/agent/turn` 回 503，AI 助理分頁無法使用，表單模式不受影響。
 
 實機驗證用兩支腳本，都需要金鑰，會花幾十次 Gemini 呼叫：
 
