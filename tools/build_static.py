@@ -50,6 +50,15 @@ TRIAL_TEXT = {
     },
 }
 
+# With a LINE Official Account set, the upload card points to it: a photo sent there comes back as a link
+# that fills in this form.
+LINE_PHOTO_TEXT = {
+    "zh-TW": "線上試用版不直接讀照片：把班表照片傳給上面的「勞權雷達」LINE 官方帳號，它會回一個連結，點開就自動帶進這張表。",
+    "vi": "Bản dùng thử không đọc ảnh trực tiếp: hãy gửi ảnh lịch làm việc cho tài khoản LINE chính thức 「勞權雷達」 ở trên, bạn sẽ nhận được một đường link, mở ra là dữ liệu tự điền vào biểu mẫu này.",
+    "id": "Versi coba tidak membaca foto secara langsung: kirim foto jadwal ke akun LINE resmi 「勞權雷達」 di atas, Anda akan menerima tautan yang otomatis mengisi formulir ini.",
+    "th": "เวอร์ชันทดลองไม่อ่านรูปโดยตรง: ส่งรูปตารางงานไปที่บัญชี LINE ทางการ 「勞權雷達」 ด้านบน แล้วจะได้ลิงก์ที่กรอกแบบฟอร์มนี้ให้อัตโนมัติ",
+}
+
 SELF_CHECK = """
 import json, sys
 sys.modules["fastapi"] = sys.modules["httpx"] = None
@@ -104,6 +113,8 @@ def main(out: Path, base: str = "", stats_url: str = "", line_oa: str = "") -> N
     (out / "api" / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     for lang in [entry["code"] for entry in meta["languages"]]:
         catalog = client.get(f"/api/i18n/{lang}").json() | TRIAL_TEXT.get(lang, TRIAL_TEXT["zh-TW"])
+        if line_oa:
+            catalog["ui.upload.no_key"] = LINE_PHOTO_TEXT.get(lang, LINE_PHOTO_TEXT["zh-TW"])
         (out / "api" / "i18n" / f"{lang}.json").write_text(json.dumps(catalog, ensure_ascii=False), encoding="utf-8")
 
     page = (PACKAGE / "static" / "index.html").read_text(encoding="utf-8")

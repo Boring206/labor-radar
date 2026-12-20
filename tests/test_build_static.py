@@ -35,3 +35,13 @@ def test_without_a_counter_address_the_trial_counts_nothing(tmp_path):
     meta = json.loads((site / "api" / "meta.json").read_text(encoding="utf-8"))
     assert meta["stats"] is False and "stats_url" not in meta
     assert meta.get("line_oa") is None
+
+
+def test_with_a_line_account_the_upload_card_tells_the_worker_to_send_the_photo_there(tmp_path):
+    with_oa, without = tmp_path / "with", tmp_path / "without"
+    build_static.main(with_oa, line_oa="https://line.me/R/ti/p/@test")
+    build_static.main(without)
+    for lang in ("zh-TW", "vi", "id", "th"):
+        told = json.loads((with_oa / "api" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))["ui.upload.no_key"]
+        plain = json.loads((without / "api" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))["ui.upload.no_key"]
+        assert "LINE" in told and "LINE" not in plain, lang
