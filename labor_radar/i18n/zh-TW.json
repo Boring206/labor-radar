@@ -15,7 +15,7 @@
   "ui.upload.privacy": "按「讀取照片」後，照片會傳給 Google Gemini 轉成文字，本工具不保存照片。上傳前請先遮住身分證字號、銀行帳號這類用不到的個資。",
   "ui.upload.reading": "AI 正在讀取照片…",
   "ui.upload.done": "AI 讀到 {shifts} 筆班次。請逐筆確認，錯的直接改。",
-  "ui.upload.year_adjusted": "班表上沒有寫年份，跨年的日期已依先後順序判斷年份，請確認。",
+  "ui.upload.year_adjusted": "照片上的日期沒有年份，有些日期不在今年，年份是依今天推算的，請確認。",
   "ui.step.job": "2. 工作情況",
   "ui.step.shifts": "3. 班次（請確認每一筆）",
   "ui.step.pay": "4. 薪資單上的應發金額",
