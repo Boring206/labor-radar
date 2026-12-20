@@ -363,6 +363,8 @@ async function runCheck() {
   const details = $("json").closest("details");
   const record = details.open ? safeJson($("json").value) : readForm();
   if (!record) { showErrors(["JSON"]); return $("errors").scrollIntoView({ behavior: "smooth", block: "center" }); }
+  // With no shift there is nothing to check; an empty result would read as "no problem found".
+  if (!record.shifts?.length) { showErrors([tr("ui.check.no_shifts")]); return $("errors").scrollIntoView({ behavior: "smooth", block: "center" }); }
   const response = await fetch(`/api/check?lang=${encodeURIComponent(lang)}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(record),
   });
@@ -392,7 +394,7 @@ function applyDraft(draft) {
 }
 
 function draftStatus(lead, draft) {
-  const notes = draft.year_adjusted ? [tr("ui.upload.year_adjusted")] : [];
+  const notes = [...(draft.shifts.length ? [] : [tr("ui.upload.no_shifts")]), ...(draft.year_adjusted ? [tr("ui.upload.year_adjusted")] : [])];
   return [lead, ...notes, ...draft.unreadable].join(" ");
 }
 
@@ -485,6 +487,8 @@ async function init() {
     await runCheck();
   }
   await loadLineLink();
+  // A desktop browser may open the next LINE link in this tab, changing only the fragment: start over as a new page would.
+  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#line=")) location.reload(); });
 }
 
 // The current step is the last one whose top has passed 40% of the window.

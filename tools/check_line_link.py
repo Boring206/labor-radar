@@ -30,7 +30,14 @@ MODEL_TEXT = json.dumps({
                {"date": "01-0?", "start": "10:00", "end": "16:00"}],
     "hourly_wage": 196, "unreadable": ["右下角被手指擋住"],
 }, ensure_ascii=False)
+PAYSLIP_TEXT = json.dumps({
+    "document_type": "payslip", "worker_name": "王小明", "employer_name": "虛構便利商店", "shifts": [],
+    "hourly_wage": 183, "gross_pay": 3020, "pay_period_start": "113/10/01", "pay_period_end": "113/10/31",
+    "unreadable": [],
+}, ensure_ascii=False)
 LOADED = "已帶入你在 LINE 傳的照片內容"  # start of ui.line.loaded in zh-TW
+NO_TIMES = "沒有每天的上班時間"  # part of ui.upload.no_shifts in zh-TW
+NO_SHIFTS = "還沒有任何一筆上班紀錄"  # start of ui.check.no_shifts in zh-TW
 BROKEN = "讀不出內容"  # part of ui.line.bad_link in zh-TW
 
 
@@ -87,6 +94,34 @@ def run(base: str, chrome: str | None, check) -> None:
             check("最低工資" in page.inner_text("#result"), f"{tag}: the check finds the 1/1 minimum wage gap")
             check(errors == [], f"{tag}: no console errors {errors}")
             page.close()
+
+        # A payslip link opened in a tab that already shows a schedule (a desktop browser reuses the tab):
+        # the payslip replaces the schedule, as on a fresh page, and a check with no shifts is refused.
+        page = open_page(browser, 375)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(base + "#line=" + fragment(MODEL_TEXT, True))
+        try:
+            page.wait_for_function("document.querySelectorAll('#shift-rows tr').length >= 3", timeout=60000)
+            page.evaluate("h => { location.hash = h; }", "#line=" + fragment(PAYSLIP_TEXT, True))
+            page.wait_for_function("document.querySelector('#agreed_wage').value === '183'", timeout=60000)
+        except Exception:
+            pass
+        check(page.locator("#shift-rows tr").count() == 0, "second link: the earlier schedule is gone")
+        check(page.input_value("#employer_name") == "虛構便利商店", "second link: the payslip's employer is filled in")
+        check(page.input_value("#period_start") == "2024-10-01" and page.input_value("#period_end") == "2024-10-31",
+              f"second link: the ROC pay period becomes 2024-10 ({page.input_value('#period_start')}..{page.input_value('#period_end')})")
+        status = page.inner_text("#upload-status")
+        check(NO_TIMES in status, f"second link: the status says the photo has no daily times ({status!r})")
+        page.click("#check")
+        try:
+            page.wait_for_selector("#errors:not([hidden])", timeout=10000)
+        except Exception:
+            pass
+        check(NO_SHIFTS in page.inner_text("#errors"), "no shifts: the check is refused with a reason")
+        check(page.locator("#result .result-hero").count() == 0, "no shifts: no result is shown")
+        check(errors == [], f"second link: no page errors {errors}")
+        page.close()
 
         page = open_page(browser, 375)
         errors = []

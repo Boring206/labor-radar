@@ -16,6 +16,8 @@
   "ui.upload.reading": "AI sedang membaca foto…",
   "ui.upload.done": "AI membaca {shifts} shift. Silakan periksa satu per satu, dan langsung perbaiki yang salah.",
   "ui.upload.year_adjusted": "Tanggal di foto tidak mencantumkan tahun; beberapa tanggal bukan tahun ini, jadi tahunnya diperkirakan dari tanggal hari ini, mohon periksa.",
+  "ui.upload.no_shifts": "Foto tidak memuat jam kerja per hari (slip gaji biasanya hanya mencantumkan total jam). Silakan tambahkan tanggal dan jam setiap shift di bagian \"3.\".",
+  "ui.check.no_shifts": "Belum ada satu pun shift, jadi pemeriksaan belum bisa dilakukan. Tambahkan tanggal dan jam setiap shift di bagian \"3.\", atau kirim foto jadwal atau catatan absensi.",
   "ui.step.job": "2. Keadaan pekerjaan",
   "ui.step.shifts": "3. Shift kerja (silakan periksa setiap baris)",
   "ui.step.pay": "4. Gaji kotor di slip gaji (sebelum potongan asuransi)",

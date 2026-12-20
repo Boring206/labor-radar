@@ -140,7 +140,12 @@ function handleImage(ev, props) {
   var wageNote = (typeof parsed.hourly_wage === "number" && parsed.hourly_wage > 0)
     ? "，時薪 " + parsed.hourly_wage + " 元"
     : "";
-  var summary = "讀到 " + parsed.shifts.length + " 筆班次" + wageNote + "。點下面的按鈕，在網頁上確認內容後按「開始健檢」。";
+  // A payslip often has only total hours; the check needs each shift's date and times.
+  var summary = parsed.shifts.length
+    ? "讀到 " + parsed.shifts.length + " 筆班次" + wageNote + "。點下面的按鈕，在網頁上確認內容後按「開始健檢」。"
+    : "這張照片沒有每天的上班時間（薪資單通常只寫總時數）。"
+      + (wageNote ? "讀到的時薪 " + parsed.hourly_wage + " 元已經放進連結。" : "")
+      + "健檢要用每次上班的日期和時間：請再傳班表或打卡紀錄的照片，或點下面的按鈕，在網頁上補上每次上班的時間。";
   replyLine(ev.replyToken, lineToken, [
     { type: "text", text: summary },
     {
