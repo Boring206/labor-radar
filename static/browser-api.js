@@ -4,10 +4,10 @@
 (() => {
   const SITE = new URL("..", document.currentScript.src);
   const WAIT = {
-    "zh-TW": "第一次使用，正在手機上準備檢查程式（約 10 秒）…",
-    vi: "Lần đầu dùng: đang chuẩn bị công cụ kiểm tra trên máy của bạn (khoảng 10 giây)…",
-    id: "Pertama kali: sedang menyiapkan alat pemeriksa di perangkat Anda (sekitar 10 detik)…",
-    th: "ใช้ครั้งแรก: กำลังเตรียมตัวตรวจบนเครื่องของคุณ (ประมาณ 10 วินาที)…",
+    "zh-TW": "第一次使用，正在手機上準備檢查程式（約 10–20 秒）…",
+    vi: "Lần đầu dùng: đang chuẩn bị công cụ kiểm tra trên máy của bạn (khoảng 10–20 giây)…",
+    id: "Pertama kali: sedang menyiapkan alat pemeriksa di perangkat Anda (sekitar 10–20 detik)…",
+    th: "ใช้ครั้งแรก: กำลังเตรียมตัวตรวจบนเครื่องของคุณ (ประมาณ 10–20 วินาที)…",
   };
   const realFetch = window.fetch.bind(window);
   const workerUrl = new URL("static/engine-worker.js", SITE);
