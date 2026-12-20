@@ -1,8 +1,11 @@
 const WEEKDAYS = ["unknown", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const FIELDS = ["relationship", "shift_system", "special_hours_arrangement", "responsibility_system",
   "overtime_consent", "pay_basis", "week_starts_on"];
+const FEEDBACK_UNDERSTOOD = ["clear", "partly", "unclear"];
+const FEEDBACK_STUCK = ["hours", "wage", "holiday", "result", "next_step", "none"];
 let strings = {};
 let meta = null;
+let lastStats = null;
 let lang = localStorage.getItem("lang") || "zh-TW";
 
 const $ = (id) => document.getElementById(id);
@@ -48,6 +51,19 @@ async function loadStrings() {
   $("draft-banner").hidden = !info?.draft;
   $("draft-banner").textContent = tr("ui.draft_banner");
   updateShiftHours();
+  renderStats();
+}
+
+function renderStats() {
+  $("stats-count").hidden = !lastStats;
+  if (lastStats) $("stats-count").textContent = tr("ui.stats.count", { n: lastStats.checks.toLocaleString(), since: lastStats.since });
+}
+
+async function loadStats() {
+  if (!meta.stats) return;
+  const response = await fetch("/api/stats").catch(() => null);
+  lastStats = response?.ok ? await response.json() : null;
+  renderStats();
 }
 
 // Hours a shift lasts, as the engine counts them: an end at or before the start runs past midnight.
@@ -141,17 +157,60 @@ const safeJson = (text) => { try { return JSON.parse(text); } catch { return nul
 function showErrors(problems) {
   const box = $("errors");
   box.hidden = !problems.length;
+  if (problems.length) $("result").hidden = true;  // an earlier result must not pass for this one
   box.replaceChildren(el("strong", { text: tr("ui.error") }), el("ul", {}, ...problems.map((p) => el("li", { text: p }))));
 }
 
+const LAW_SINGLE = "https://law.moj.gov.tw/LawClass/LawSingle.aspx";
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// 把文字裡的「法名＋第 N 條」與沿用前文的「第 N 條」轉成全國法規資料庫連結。
+function linkLaws(text) {
+  const laws = meta?.laws ?? {};
+  const names = Object.keys(laws).sort((a, b) => b.length - a.length).map(escapeRegExp);
+  const pattern = names.length
+    ? new RegExp(`(?:(${names.join("|")})\\s*)?第\\s*(\\d+(?:-\\d+)?)\\s*條(?:\\s*第\\s*\\d+\\s*項)?`, "g")
+    : /()第\s*(\d+(?:-\d+)?)\s*條(?:\s*第\s*\d+\s*項)?/g;
+  const nodes = [];
+  let last = 0;
+  let current = laws["勞動基準法"] ?? "N0030001";
+  for (const m of text.matchAll(pattern)) {
+    if (m.index > last) nodes.push(text.slice(last, m.index));
+    if (m[1]) current = laws[m[1]];
+    nodes.push(el("a", {
+      href: `${LAW_SINGLE}?pcode=${current}&flno=${m[2]}`,
+      target: "_blank",
+      rel: "noopener",
+      text: m[0],
+    }));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) nodes.push(text.slice(last));
+  return nodes;
+}
+
+function citationDetails(c) {
+  return el("details", { class: "law" },
+    el("summary", {}, el("a", { href: c.url, target: "_blank", rel: "noopener", tabindex: "-1", text: c.label })),
+    el("div", { class: "law-text", text: c.text }),
+    el("div", { class: "law-meta" },
+      el("a", { href: c.url, target: "_blank", rel: "noopener", text: tr("label.law_original") }),
+      el("span", { text: tr("label.law_as_of", { date: c.as_of }) })));
+}
+
 function findingCard(item, index) {
-  const citations = el("p", { class: "citations" }, `${tr("label.citations")}：`,
-    ...item.citations.flatMap((c, i) => [i ? "、" : "", el("a", { href: c.url, target: "_blank", rel: "noopener", text: c.label })]));
+  const citations = el("div", { class: "citations" },
+    el("span", { class: "citations-label", text: `${tr("label.citations")}：` }),
+    ...item.citations.map(citationDetails));
+  const sources = item.sources?.length
+    ? el("p", { class: "sources" }, `${tr("label.sources")}：`,
+        ...item.sources.flatMap((s, i) => [i ? "、" : "", el("a", { href: s.url, target: "_blank", rel: "noopener", text: s.label })]))
+    : null;
   const calcs = item.calcs.length
-    ? el("table", { class: "calc" }, ...item.calcs.map((c) => el("tr", {}, el("td", { text: c.text }), el("td", { class: "num", text: `${c.amount} ${tr("label.ntd")}` }))))
+    ? el("table", { class: "calc" }, ...item.calcs.map((c) => el("tr", {}, el("td", {}, ...linkLaws(c.text)), el("td", { class: "num", text: `${c.amount} ${tr("label.ntd")}` }))))
     : null;
   const why = item.why_human.length
-    ? el("div", { class: "why" }, el("strong", { text: tr("label.why_human") }), el("ul", {}, ...item.why_human.map((w) => el("li", { text: w }))))
+    ? el("div", { class: "why" }, el("strong", { text: tr("label.why_human") }), el("ul", {}, ...item.why_human.map((w) => el("li", {}, ...linkLaws(w)))))
     : null;
   return el("article", { class: `finding ${item.verdict}` },
     el("span", { class: "idx", text: String(index + 1).padStart(2, "0") }),
@@ -159,7 +218,7 @@ function findingCard(item, index) {
       el("header", {},
         el("div", {}, el("span", { class: "badge", text: tr(`verdict.${item.verdict}`) }), el("h4", { text: item.title })),
         item.amount ? el("span", { class: "amount", text: `${item.amount} ${tr("label.ntd")}` }) : null),
-      el("p", { text: item.explanation }), why, calcs, citations));
+      el("p", {}, ...linkLaws(item.explanation)), why, calcs, citations, sources));
 }
 
 // English eyebrows are decoration only; the heading itself is translated.
@@ -206,6 +265,11 @@ function disputeBlock(text) {
 
 const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 
+function lineShareUrl() {
+  const url = location.origin + location.pathname;
+  return `https://line.me/R/share?text=${encodeURIComponent(tr("ui.share.text", { url }))}`;
+}
+
 function resultHero(view) {
   const claim = view.claim;
   const owes = claim.complete && !claim.settled;
@@ -222,7 +286,38 @@ function resultHero(view) {
       el("div", { class: "stats" }, stat("violation", view.violations.length), stat("needs_human", view.needs_human.length)),
       el("div", { class: "result-actions" },
         actionButton(tr("ui.download_draft"), "primary", () => downloadDraft(view)),
-        actionButton(tr("ui.print"), "secondary", () => window.print()))));
+        actionButton(tr("ui.print"), "secondary", () => window.print()),
+        el("a", { class: "share-line", href: lineShareUrl(), target: "_blank", rel: "noopener", text: tr("ui.share.line") }))));
+}
+
+// Picks one value from a row of buttons; a second tap on a toggle row clears it.
+function choiceRow(values, label, onPick, toggle = false) {
+  let picked = null;
+  const buttons = values.map((value) => actionButton(label(value), "chip", () => {
+    picked = toggle && picked === value ? null : value;
+    buttons.forEach((b, i) => { b.classList.toggle("selected", values[i] === picked); b.setAttribute("aria-pressed", String(values[i] === picked)); });
+    onPick(picked);
+  }));
+  return el("div", { class: "chip-row" }, ...buttons);
+}
+
+function feedbackCard() {
+  const answer = {};
+  const card = el("section", { class: "card feedback-card" });
+  const send = actionButton(tr("ui.feedback.send"), "primary", async () => {
+    send.disabled = true;
+    await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(answer) }).catch(() => {});
+    card.replaceChildren(el("p", { class: "feedback-thanks", text: tr("ui.feedback.thanks") }));
+  });
+  send.disabled = true;
+  card.append(
+    el("p", { class: "eyebrow", text: "FEEDBACK" }),
+    el("h3", { text: tr("ui.feedback.question") }),
+    choiceRow(FEEDBACK_UNDERSTOOD, (v) => tr(`ui.feedback.${v}`), (v) => { answer.understood = v; send.disabled = false; }),
+    el("p", { class: "hint", text: tr("ui.feedback.stuck_prompt") }),
+    choiceRow(FEEDBACK_STUCK, (v) => tr(`ui.feedback.stuck.${v}`), (v) => { if (v) answer.stuck = v; else delete answer.stuck; }, true),
+    el("div", { class: "row" }, send));
+  return card;
 }
 
 function renderResult(view, target = $("result"), scroll = true) {
@@ -234,22 +329,22 @@ function renderResult(view, target = $("result"), scroll = true) {
   if (!view.violations.length && !view.needs_human.length) parts.push(section(id("violations"), tr("section.violations"), el("p", { text: tr("summary.none") })));
   const claim = view.claim;
   if (claim.complete) {
-    const rows = claim.lines.map((l) => el("tr", {}, el("td", { text: l.text }), el("td", { class: "num", text: `${l.amount} ${tr("label.ntd")}` })));
+    const rows = claim.lines.map((l) => el("tr", {}, el("td", {}, ...linkLaws(l.text)), el("td", { class: "num", text: `${l.amount} ${tr("label.ntd")}` })));
     rows.push(el("tr", { class: "total" }, el("td", { text: tr("claim.required") }), el("td", { class: "num", text: `${claim.required} ${tr("label.ntd")}` })));
     rows.push(el("tr", {}, el("td", { text: claim.paid_label }), el("td", { class: "num", text: `− ${claim.paid} ${tr("label.ntd")}` })));
     rows.push(el("tr", { class: "total big" }, el("td", { text: tr("claim.shortfall") }), el("td", { class: "num", text: `${Number(claim.shortfall).toLocaleString()} ${tr("label.ntd")}` })));
     parts.push(section(id("claim"), tr("section.claim"), el("table", { class: "calc" }, ...rows),
       claim.possible_extra ? el("p", { class: "hint", text: `${claim.possible_label}：${claim.possible_extra} ${tr("label.ntd")}` }) : null,
       claim.settled_message ? el("p", { text: claim.settled_message }) : null,
-      el("p", { class: "hint", text: claim.rate_note })));
+      el("p", { class: "hint" }, ...linkLaws(claim.rate_note))));
   } else {
     parts.push(section(id("claim"), tr("section.claim"), el("p", { text: claim.message })));
   }
   const draft = splitDraft(view.mediation_draft);
   if (draft.disputes) parts.push(section(id("disputes"), tr("section.disputes"), disputeBlock(draft.disputes)));
   parts.push(section(id("evidence"), tr("section.evidence"), el("ul", { class: "checklist" },
-    ...view.evidence.map((e) => el("li", {}, el("label", {}, el("input", { type: "checkbox" }), el("span", { text: e })))))));
-  if (view.not_checked.length) parts.push(section(id("not-checked"), tr("section.not_checked"), el("ul", {}, ...view.not_checked.map((n) => el("li", { text: n })))));
+    ...view.evidence.map((e) => el("li", {}, el("label", {}, el("input", { type: "checkbox" }), el("span", {}, ...linkLaws(e))))))));
+  if (view.not_checked.length) parts.push(section(id("not-checked"), tr("section.not_checked"), el("ul", {}, ...view.not_checked.map((n) => el("li", {}, ...linkLaws(n))))));
   parts.push(section(id("mediation"), tr("section.mediation"), el("pre", { class: "draft", text: draft.form }),
     actionButton(tr("ui.download_draft"), "secondary", () => downloadDraft(view))));
   parts.push(section(id("referrals"), tr("section.referrals"), el("ul", { class: "referrals" }, ...view.referrals.map((r) =>
@@ -258,7 +353,7 @@ function renderResult(view, target = $("result"), scroll = true) {
       el("a", { href: r.url, target: "_blank", rel: "noopener" }, el("span", { text: host(r.url) }), el("i", { class: "go", text: "→" })))))));
   const jump = el("nav", { class: "jump" }, ...parts.map((p) =>
     el("a", { href: `#${p.id}`, text: p.querySelector("h3").textContent })));
-  const blocks = [resultHero(view), jump, ...parts, el("p", { class: "disclaimer" }, view.disclaimer)];
+  const blocks = [resultHero(view), jump, ...parts, meta.stats ? feedbackCard() : null, el("p", { class: "disclaimer" }, view.disclaimer)].filter(Boolean);
   blocks.forEach((block, i) => { block.classList.add("reveal"); block.style.setProperty("--i", Math.min(i, 8)); });
   target.replaceChildren(...blocks);
   target.hidden = false;
@@ -269,6 +364,8 @@ async function runCheck() {
   const details = $("json").closest("details");
   const record = details.open ? safeJson($("json").value) : readForm();
   if (!record) { showErrors(["JSON"]); return $("errors").scrollIntoView({ behavior: "smooth", block: "center" }); }
+  // With no shift there is nothing to check; an empty result would read as "no problem found".
+  if (!record.shifts?.length) { showErrors([tr("ui.check.no_shifts")]); return $("errors").scrollIntoView({ behavior: "smooth", block: "center" }); }
   const response = await fetch(`/api/check?lang=${encodeURIComponent(lang)}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(record),
   });
@@ -280,6 +377,68 @@ async function runCheck() {
   showErrors([]);
   $("json").value = JSON.stringify(record, null, 2);
   renderResult(body);
+  loadStats();
+}
+
+function applyDraft(draft) {
+  const record = readForm();
+  record.shifts = [...record.shifts, ...draft.shifts.map((s) => ({ ...s, start: s.start.slice(0, 5), end: s.end.slice(0, 5), break_minutes: s.break_minutes ?? 0 }))];
+  if (draft.worker_name) record.worker.name = draft.worker_name;
+  if (draft.employer_name) record.employer.name = draft.employer_name;
+  if (draft.hourly_wage) { record.employment.pay_basis = "hourly"; record.employment.agreed_wage = draft.hourly_wage; }
+  else if (draft.monthly_wage) { record.employment.pay_basis = "monthly"; record.employment.agreed_wage = draft.monthly_wage; }
+  // The period widens to hold every shift and pay period so far: a second photo may be the second half.
+  const dates = [record.period.start, record.period.end, draft.pay_period_start, draft.pay_period_end,
+    ...record.shifts.map((s) => s.date)].filter(Boolean).sort();
+  record.period.start = dates[0] || "";
+  record.period.end = dates[dates.length - 1] || "";
+  if (draft.gross_pay != null) record.payslips = [{ period: record.period, gross_pay: draft.gross_pay, self_reported: false }];
+  fillForm(record);
+}
+
+function draftStatus(lead, draft) {
+  const notes = [...(draft.shifts.length ? [] : [tr("ui.upload.no_shifts")]), ...(draft.year_adjusted ? [tr("ui.upload.year_adjusted")] : [])];
+  return [lead, ...notes, ...draft.unreadable].filter(Boolean).join(" ");
+}
+
+function localDate() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function decodeBase64Url(input) {
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(input)) return null;
+  const raw = input.replace(/=+$/, "");
+  if (raw.length % 4 === 1) return null;
+  const padded = raw.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (raw.length % 4)) % 4);
+  try {
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+async function loadLineLink() {
+  if (!location.hash.startsWith("#line=")) return;
+  const encoded = location.hash.slice("#line=".length);
+  history.replaceState(null, "", location.pathname + location.search);
+  const text = decodeBase64Url(encoded);
+  if (text === null) { $("upload-status").textContent = tr("ui.line.bad_link"); return; }
+  try {
+    const response = await fetch(`/api/draft?today=${encodeURIComponent(localDate())}`, {
+      method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: text,
+    });
+    if (!response.ok) { $("upload-status").textContent = tr("ui.line.bad_link"); return; }
+    const draft = await response.json();
+    applyDraft(draft);
+    $("upload-status").textContent = draftStatus(tr("ui.line.loaded"), draft);
+    $("upload-card").scrollIntoView({ behavior: "smooth" });
+  } catch {
+    $("upload-status").textContent = tr("ui.line.bad_link");
+  }
 }
 
 async function runExtract() {
@@ -291,42 +450,48 @@ async function runExtract() {
   const response = await fetch("/api/extract", { method: "POST", body: form });
   const draft = await response.json();
   if (!response.ok) { $("upload-status").textContent = String(draft.detail); return; }
-  const record = readForm();
-  record.shifts = [...record.shifts, ...draft.shifts.map((s) => ({ ...s, start: s.start.slice(0, 5), end: s.end.slice(0, 5), break_minutes: s.break_minutes ?? 0 }))];
-  if (draft.worker_name) record.worker.name = draft.worker_name;
-  if (draft.employer_name) record.employer.name = draft.employer_name;
-  if (draft.hourly_wage) { record.employment.pay_basis = "hourly"; record.employment.agreed_wage = draft.hourly_wage; }
-  else if (draft.monthly_wage) { record.employment.pay_basis = "monthly"; record.employment.agreed_wage = draft.monthly_wage; }
-  const dates = record.shifts.map((s) => s.date).sort();
-  record.period.start ||= draft.pay_period_start || dates[0] || "";
-  record.period.end ||= draft.pay_period_end || dates[dates.length - 1] || "";
-  if (draft.gross_pay != null) record.payslips = [{ period: record.period, gross_pay: draft.gross_pay, self_reported: false }];
-  fillForm(record);
-  $("upload-status").textContent = [tr("ui.upload.done", { shifts: draft.shifts.length }), ...draft.unreadable].join(" ");
+  applyDraft(draft);
+  $("upload-status").textContent = draftStatus(draft.shifts.length ? tr("ui.upload.done", { shifts: draft.shifts.length }) : "", draft);
 }
 
 async function init() {
+  // A desktop browser may open the next LINE link in this tab, changing only the fragment: start over as a new page would.
+  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#line=")) location.reload(); });
   meta = await (await fetch("/api/meta")).json();
   $("lang").replaceChildren(...meta.languages.map((l) => el("option", { value: l.code, text: l.name })));
   $("lang").value = lang;
   await loadStrings();
+  if (typeof meta.line_oa === "string" && meta.line_oa) {
+    $("sample-new-year").insertAdjacentElement("afterend",
+      el("a", { class: "line-oa", href: meta.line_oa, target: "_blank", rel: "noopener", "data-i18n": "ui.line_oa.add", text: tr("ui.line_oa.add") }));
+  }
+  loadStats();
   fillForm({ employment: { relationship: "employee", shift_system: "unknown", special_hours_arrangement: "no",
     responsibility_system: "no", overtime_consent: "unknown", pay_basis: "hourly", week_starts_on: "unknown" }, shifts: [] });
   if (!meta.gemini) { $("extract").disabled = true; $("upload-status").textContent = tr("ui.upload.no_key"); }
   $("lang").addEventListener("change", async (e) => {
     lang = e.target.value; localStorage.setItem("lang", lang); await loadStrings(); window.onLangChange?.();
   });
-  $("sample").addEventListener("click", () => {
-    fillForm(meta.sample);
+  const loadSample = (record) => {
+    fillForm(record);
     $("job-card").scrollIntoView({ behavior: "smooth" });
     $("job-card").classList.remove("flash"); void $("job-card").offsetWidth; $("job-card").classList.add("flash");
-  });
+  };
+  $("sample").addEventListener("click", () => loadSample(meta.sample));
+  $("sample-new-year").addEventListener("click", () => loadSample(meta.sample_new_year));
   $("add-shift").addEventListener("click", () => $("shift-rows").append(shiftRow()));
   $("check").addEventListener("click", runCheck);
   $("extract").addEventListener("click", runExtract);
   watchSteps();
   window.initAgent?.();
   $("json").addEventListener("change", () => { const r = safeJson($("json").value); if (r) fillForm(r); });
+  const preset = new Map([["new-year", meta.sample_new_year], ["default", meta.sample]])
+    .get(new URLSearchParams(location.search).get("sample"));
+  if (preset) {
+    fillForm(preset);
+    await runCheck();
+  }
+  await loadLineLink();
 }
 
 // The current step is the last one whose top has passed 40% of the window.

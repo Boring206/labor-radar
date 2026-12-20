@@ -21,7 +21,46 @@ uv run uvicorn labor_radar.web:app --port 8730
 
 照片會傳到 Google 的 Gemini API。依 Gemini API 條款，免費額度送出的內容可能被拿去改進產品、由人工審閱，所以只用虛構照片示範；處理真實勞工的照片前，要改用付費額度（出處見 `labor_radar/rules/sources.md`「Gemini API 的資料使用」）。
 
-示範照片是 `samples/schedule_lin_xiaomei.jpg`。要換模型，加上 `GEMINI_MODEL=<模型名稱>`，預設是 `gemini-2.5-flash`。
+示範照片是 `samples/schedule_lin_xiaomei.jpg`。要換模型，加上 `GEMINI_MODEL=<模型名稱>`，預設是 `gemini-3.5-flash-lite`（2026-12-01 起 Google 把 `gemini-2.5-flash` 自動導向這個模型，所以直接寫實際回答的模型）。
+
+## 匿名試用統計
+
+伺服器版會記錄健檢次數和結果頁「看得懂嗎」的回饋選項次數，頁尾顯示累計次數。只存計數，不存班表、姓名、金額、自由文字、IP 或單筆事件的時間。要在重啟後保留，設定 `LABOR_RADAR_STATS_FILE=<檔案路徑>`；沒設定只放在記憶體。`GET /api/stats` 讀目前的數字。
+
+## 線上試用版（靜態網站）
+
+```bash
+uv run python tools/build_static.py <輸出資料夾> [--stats-url <Apps Script 網址>] [--line-oa <LINE 官方帳號網址>]
+```
+
+產生不需要伺服器的網站：規則引擎在瀏覽器的 Web Worker 裡用 Pyodide 執行，班表和薪資不會離開使用者的裝置。照片讀取和 AI 助理在這個版本關閉；匿名試用統計預設關閉，傳入 `--stats-url` 時開啟（只送事件計數，班表和薪資仍不離開裝置）。`--line-oa` 會將 LINE 官方帳號網址寫入 `meta.json`（沒傳則為 `null`）。建置前，腳本會在不能載入 fastapi 和 httpx 的乾淨直譯器裡，用打包後的引擎跑兩個範例，答案和伺服器不同就停止。目前放在 Hugging Face 靜態 Space `Boring206/labor-radar`。
+
+部署匿名試用統計的 Google Apps Script：
+1. 到 `script.google.com` 建立新專案，貼上 `tools/static/stats.gs` 的內容。
+2. 選擇 Deploy > New deployment > Web app（部署 → 新增部署作業 → 網頁應用程式），Execute as: Me（執行身分：我），Who has access: Anyone（存取權：所有人）。
+3. 複製產生的 `/exec` 網址，建置時透過 `--stats-url` 傳入。`stats.gs` 不會被複製到靜態網站輸出資料夾中。
+
+## LINE 官方帳號機器人
+
+讓勞工在 LINE 官方帳號直接拍班表、打卡紀錄或薪資單，由 Google Apps Script 轉交 Gemini 辨識後回覆連結，點開就會把辨識結果帶入線上試用版表單（`#line=` 片段）。辨識是 Apps Script 把照片交給 Gemini 完成，解析與計算在瀏覽器進行；照片和讀到的內容都不保存，讀到的內容只在回覆的連結裡。
+
+1. 產生部署用腳本（會自動填入與照片上傳相同的 `PROMPT`、`RESPONSE_SCHEMA`、`DEFAULT_MODEL` 與試用版網址）：
+   ```bash
+   uv run --no-sync python tools/build_line_bot.py <輸出檔案.gs> --site <線上試用版網址>
+   ```
+2. 到 `script.google.com` 建立新專案，貼上產生出來的 `.gs` 內容。
+3. 到「專案設定 → 指令碼屬性」新增以下屬性（不要把任何真實金鑰或 Token 寫進程式碼或提交到 Git）：
+   - `LINE_TOKEN`：LINE Messaging API 的 Channel access token。
+   - `GEMINI_API_KEY`：Google Gemini API 金鑰。
+   - `WEBHOOK_KEY`：自訂的隨機密鑰字串（用於驗證 Webhook 來源）。
+   - `GEMINI_MODEL`（選填）：覆寫預設模型。
+4. 選擇 Deploy > New deployment > Web app（部署 → 新增部署作業 → 網頁應用程式），Execute as: Me（執行身分：我），Who has access: Anyone（存取權：所有人），複製產生的 `/exec` 網址。
+5. 到 LINE Developers Console 的 Messaging API 設定，將 Webhook URL 設為 `<exec 網址>?k=<WEBHOOK_KEY>`，並開啟「Use webhook」。按 Verify 會顯示 302 錯誤：Apps Script 處理完請求後會轉址，`doPost` 照常執行，可以在專案的「執行項目」看到這次呼叫。
+6. 到 LINE Official Account Manager（官方帳號管理後台）關閉「自動回應訊息」（Auto-reply）。
+7. 線上試用版更新後，用同一支檢查程式確認 LINE 連結能帶入表單（會擋掉使用統計，不算進健檢次數）：
+   ```bash
+   uv run --with playwright python tools/check_line_link.py --chrome <chromium 路徑> --url <線上試用版網址>
+   ```
 
 ## 測試與範例
 
@@ -30,9 +69,10 @@ uv run pytest -q
 uv run python -m labor_radar samples/lin_xiaomei.json          # Markdown 報告
 uv run python -m labor_radar samples/lin_xiaomei.json --json   # 完整 JSON
 uv run python -m labor_radar samples/lin_xiaomei.json --lang vi
+uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 ```
 
-已錄好的輸出在 `samples/lin_xiaomei.output.md`。Gemini 讀示範照片的實際結果在 `samples/schedule_lin_xiaomei.extracted.json`。
+已錄好的輸出在 `samples/lin_xiaomei.output.md`、`samples/lin_xiaomei.output.json`、`samples/lin_xiaomei_new_year.output.md`，測試紀錄在 `samples/pytest_output.txt`（`uv run pytest -v --no-header -p no:cacheprovider` 產生）。Gemini 讀示範照片的實際結果在 `samples/schedule_lin_xiaomei.extracted.json`。
 
 ## 程式結構
 
@@ -40,8 +80,9 @@ uv run python -m labor_radar samples/lin_xiaomei.json --lang vi
 |---|---|
 | `labor_radar/model.py` | 一位勞工的資料：班次、工作條件、薪資單 |
 | `labor_radar/intake.py` | 唯一的輸入邊界。表單、JSON 檔或 AI 讀出的資料都在這裡驗證，轉成 `WorkRecord` |
+| `labor_radar/draft.py` | Gemini 轉錄提示詞、JSON Schema 與草稿解析器（不含 HTTP 相依，供伺服器與線上試用版共用） |
 | `labor_radar/extraction.py` | Gemini 視覺模型。只轉錄，輸出受 JSON Schema 約束，結果填回表單讓使用者確認 |
-| `labor_radar/rules/law.py` | 法條引用與全國法規資料庫連結 |
+| `labor_radar/rules/law.py` | 法條引用：全國法規資料庫連結、條文原文、版本日期；最低工資的公告來源 |
 | `labor_radar/rules/minimum_wage.py` | 最低工資年度表，含 `pending_approval` 狀態 |
 | `labor_radar/rules/holidays.py` | 國定假日表（紀念日及節日實施條例，實際日期） |
 | `labor_radar/rules/ledger.py` | 日帳：班次歸日、7 日週期（起算日由 engine 指定）、休息日推定、平日每小時工資額 |
@@ -53,6 +94,11 @@ uv run python -m labor_radar samples/lin_xiaomei.json --lang vi
 | `labor_radar/i18n/*.json` | 介面字串。`zh-TW` 是基準，`vi`、`id`、`th` 是機器翻譯草稿 |
 | `labor_radar/web.py`、`static/` | FastAPI 與前端 |
 | `labor_radar/agent/`、`static/agent.js` | AI 助理（代理人），見下方「AI 助理」 |
+| `labor_radar/stats.py` | 匿名試用統計，見上方「匿名試用統計」 |
+| `labor_radar/data/local_offices.json` | 22 縣市勞工局的電話與網址，每列附官方來源 |
+| `tools/build_static.py`、`tools/static/` | 線上試用版的建置腳本、Web Worker 與統計用 Apps Script |
+| `tools/build_line_bot.py`、`tools/line/` | 產生 LINE 官方帳號機器人的 Apps Script |
+| `tools/check_*.py` | 用瀏覽器檢查建好的網站：版面、分享、統計、法條連結、LINE 連結 |
 
 ## 每年要更新的資料
 
@@ -78,7 +124,7 @@ uv run python -m labor_radar samples/lin_xiaomei.json --lang vi
 
 網頁有兩種模式。「表單」模式要使用者自己填法律問題。「AI 助理」模式讓使用者用對話和照片交代工作情況，由助理整理成資料表。
 
-金鑰只從環境變數 `GEMINI_API_KEY` 讀取，模型由 `GEMINI_MODEL` 指定，預設 `gemini-2.5-flash`。沒有金鑰時 `/api/meta` 的 `agent` 為 `false`，`/api/agent/turn` 回 503，AI 助理分頁無法使用，表單模式不受影響。
+金鑰只從環境變數 `GEMINI_API_KEY` 讀取，模型由 `GEMINI_MODEL` 指定，預設 `gemini-3.5-flash-lite`。沒有金鑰時 `/api/meta` 的 `agent` 為 `false`，`/api/agent/turn` 回 503，AI 助理分頁無法使用，表單模式不受影響。
 
 實機驗證用兩支腳本，都需要金鑰，會花幾十次 Gemini 呼叫：
 
