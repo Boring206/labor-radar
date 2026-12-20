@@ -15,7 +15,7 @@
   "ui.upload.privacy": "Khi bấm \"Đọc ảnh\", ảnh sẽ được gửi đến Google Gemini để chuyển thành chữ; công cụ này không lưu ảnh. Trước khi tải lên, hãy che số chứng minh, số tài khoản ngân hàng và các thông tin cá nhân không cần thiết.",
   "ui.upload.reading": "AI đang đọc ảnh…",
   "ui.upload.done": "AI đọc được {shifts} ca làm. Vui lòng kiểm tra từng ca, chỗ nào sai thì sửa trực tiếp.",
-  "ui.upload.year_adjusted": "Lịch không ghi năm; năm của các ngày giáp Tết Dương lịch đã được suy ra theo thứ tự, vui lòng kiểm tra.",
+  "ui.upload.year_adjusted": "Ngày trên ảnh không ghi năm; một số ngày không thuộc năm nay nên năm được suy ra từ ngày hôm nay, vui lòng kiểm tra.",
   "ui.step.job": "2. Tình hình công việc",
   "ui.step.shifts": "3. Các ca làm (vui lòng kiểm tra từng ca)",
   "ui.step.pay": "4. Tổng lương ghi trên phiếu lương (trước khi trừ bảo hiểm)",

@@ -20,8 +20,8 @@ MAX_BYTES = 8 * 1024 * 1024
 
 PROMPT = """你是資料轉錄員。圖片是台灣打工族的班表、打卡紀錄或薪資單。
 只轉錄圖片上看得到的資料，不要推測、不要計算、不要判斷是否違法。
-- 每一筆上班紀錄輸出一個 shift：date 用 YYYY-MM-DD，start/end 用 24 小時制 HH:MM。
-- 圖上沒有年份時，用 {year} 年。
+- 每一筆上班紀錄輸出一個 shift：start/end 用 24 小時制 HH:MM。
+- date 和薪資期間照圖上的日期抄：圖上有年份寫 YYYY-MM-DD，沒有年份只寫 MM-DD，不要自己補年份。
 - 下班時間比上班早代表跨夜，照圖上的時間填，不要改日期。
 - 看得到休息時間才填 break_minutes。
 - 薪資單上的應發金額（扣勞健保前）填 gross_pay；看得到時薪或月薪才填。
@@ -89,103 +89,100 @@ class Draft(BaseModel):
 DATE = re.compile(r"(?:(\d{2,4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?")
 WEEKDAY = re.compile(r"\s*[(（][^)）]*[)）]\s*$")
 TIME = re.compile(r"(\d{1,2}):(\d{2})")
+FUTURE_SLACK = timedelta(days=62)
+
+Written = tuple[int | None, int, int]  # (year as printed or None, month, day)
 
 
-def read_date(written: str, year: int) -> date:
+def read_date(written) -> Written | None:
     """A date as schedules print it: 2026-10-05, 10/5, 10月5日, 10/5（一）, or a ROC year such as 115/10/5."""
-    match = DATE.fullmatch(WEEKDAY.sub("", str(written).strip()))
+    match = DATE.fullmatch(WEEKDAY.sub("", str(written or "").strip()))
     if not match:
-        raise ValueError(written)
-    printed_year, month, day = match.groups()
-    y = int(printed_year) if printed_year else year
-    return date(y + 1911 if y < 1000 else y, int(month), int(day))
+        return None
+    year, month, day = (int(g) if g else None for g in match.groups())
+    return (year + 1911 if year is not None and year < 1000 else year), month, day
 
 
-def read_time(written: str) -> time:
-    match = TIME.fullmatch(str(written).strip().replace("：", ":"))
+def read_time(written) -> time:
+    match = TIME.fullmatch(str(written or "").strip().replace("：", ":"))
     if not match:
         raise ValueError(written)
     hour, minute = int(match[1]), int(match[2])
     return time(0, minute) if hour == 24 and minute == 0 else time(hour, minute)
 
 
-def parse_draft(text: str, year: int) -> Draft:
+def _real(year: int, month: int, day: int) -> date | None:
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def place_in_time(written: list[Written | None], today: date) -> tuple[list[date | None], bool]:
+    """Give every written date a year. A printed year is kept. A date printed without one goes in
+    the year that puts it nearest the printed dates; with none printed, in the latest year that
+    makes it work already done or coming within two months, which carries a schedule across New
+    Year in either direction. The flag says a year was guessed from today alone and differs from it."""
+    printed = sorted(d for w in written if w and w[0] is not None and (d := _real(*w)))
+    anchor = printed[len(printed) // 2] if printed else None
+    around = anchor or today
+    guessed_other_year = False
+
+    def place(w: Written) -> date | None:
+        nonlocal guessed_other_year
+        year, month, day = w
+        if year is not None:
+            return _real(year, month, day)
+        options = [d for y in range(around.year - 4, around.year + 2) if (d := _real(y, month, day))]
+        if anchor:
+            return min(options, key=lambda d: abs(d - anchor), default=None)
+        chosen = max((d for d in options if d <= today + FUTURE_SLACK), default=None)
+        guessed_other_year |= bool(chosen and chosen.year != today.year)
+        return chosen
+
+    return [place(w) if w else None for w in written], guessed_other_year
+
+
+def parse_draft(text: str, today: date) -> Draft:
     """Turn the model's JSON into a draft, keeping every line that reads and listing the rest.
 
-    The schema asks for YYYY-MM-DD and HH:MM, but the model copies what the photo shows: a pay
-    period printed as 10/5, a time it could not make out as "". One unreadable field costs the
-    worker that line, which goes to `unreadable` for them to fill in, not the whole photo."""
+    The model copies dates and times as printed: 10/5 without a year, a time it could not make
+    out as "". Years are placed here, and one unreadable field costs the worker that line, which
+    goes to `unreadable` for them to fill in, not the whole photo."""
     try:
         raw = json.loads(text)
     except ValueError:
         raise ExtractionError("Gemini output was not JSON") from None
     if not isinstance(raw, dict):
         raise ExtractionError("Gemini output was not a JSON object")
+    items = [item if isinstance(item, dict) else {} for item in raw.get("shifts") or []]
+    periods = ("pay_period_start", "pay_period_end")
+    days, guessed = place_in_time([read_date(i.get("date")) for i in items] + [read_date(raw.get(f)) for f in periods], today)
     unreadable = [str(note) for note in raw.get("unreadable") or []]
     shifts = []
-    for item in raw.get("shifts") or []:
-        item = item if isinstance(item, dict) else {}
+    for item, day in zip(items, days):
         try:
-            shifts.append(DraftShift(date=read_date(item.get("date"), year), start=read_time(item.get("start")),
-                                     end=read_time(item.get("end")), break_minutes=item.get("break_minutes")))
+            if day is None:
+                raise ValueError(item.get("date"))
+            shifts.append(DraftShift(date=day, start=read_time(item.get("start")), end=read_time(item.get("end")),
+                                     break_minutes=item.get("break_minutes")))
         except (ValueError, ValidationError):
             unreadable.append(f"讀不出這筆班次，請手動補上：{item.get('date') or '?'} {item.get('start') or '?'}–{item.get('end') or '?'}")
-    period = {}
-    for field in ("pay_period_start", "pay_period_end"):
-        if raw.get(field):
-            try:
-                period[field] = read_date(raw[field], year)
-            except ValueError:
-                unreadable.append(f"讀不出薪資期間的日期：{raw[field]}")
+    period = dict(zip(periods, days[len(items):]))
+    for field in periods:
+        if raw.get(field) and period[field] is None:
+            unreadable.append(f"讀不出薪資期間的日期：{raw[field]}")
     try:
-        return Draft.model_validate({**raw, **period, "shifts": shifts, "unreadable": unreadable,
-                                     "pay_period_start": period.get("pay_period_start"),
-                                     "pay_period_end": period.get("pay_period_end")})
+        return Draft.model_validate({**raw, **period, "shifts": shifts, "unreadable": unreadable, "year_adjusted": guessed})
     except ValidationError as error:
         raise ExtractionError(f"Gemini output did not match the schema: {error.error_count()} problems") from None
-
-
-WRAP_SPAN = timedelta(days=183)
-FUTURE_SLACK = timedelta(days=62)
-
-
-def place_in_time(draft: Draft, today: date) -> Draft:
-    """Fix the years the prompt made the model assume for dates printed without one.
-
-    The model puts a yearless date in today's year. A schedule that runs past New Year then
-    has its January days land in the January just gone, and a December schedule photographed
-    in January lands next December. A schedule spans weeks, so dates more than half a year
-    apart within one year mean the early months belong to the next year, and work dated
-    months ahead belongs to the year before. Dates far outside that window are left for the
-    intake checks to refuse."""
-    days = [s.date for s in draft.shifts] + [d for d in (draft.pay_period_start, draft.pay_period_end) if d]
-    if not days:
-        return draft
-    wraps = len({d.year for d in days}) == 1 and max(days) - min(days) > WRAP_SPAN
-    early = {d for d in days if wraps and d.month <= 6}
-    moved = {d: d.replace(year=d.year + 1) if d in early else d for d in days}
-    latest = max(moved.values())
-    if today + FUTURE_SLACK < latest <= today + FUTURE_SLACK + timedelta(days=366):
-        try:
-            moved = {d: m.replace(year=m.year - 1) for d, m in moved.items()}
-        except ValueError:  # 2/29 has no counterpart a year away; leave it for the worker to fix
-            return draft
-    if all(d == m for d, m in moved.items()):
-        return draft
-    shifts = [s.model_copy(update={"date": moved[s.date]}) for s in draft.shifts]
-    return draft.model_copy(update={
-        "shifts": shifts,
-        "pay_period_start": moved.get(draft.pay_period_start) if draft.pay_period_start else None,
-        "pay_period_end": moved.get(draft.pay_period_end) if draft.pay_period_end else None,
-        "year_adjusted": True,
-    })
 
 
 def available() -> bool:
     return bool(os.environ.get("GEMINI_API_KEY"))
 
 
-def extract(image: bytes, mime_type: str, year: int) -> Draft:
+def extract(image: bytes, mime_type: str, today: date) -> Draft:
     if mime_type not in ALLOWED_TYPES:
         raise ExtractionError(f"unsupported file type {mime_type}", 415)
     if len(image) > MAX_BYTES:
@@ -195,7 +192,7 @@ def extract(image: bytes, mime_type: str, year: int) -> Draft:
         raise ExtractionError("GEMINI_API_KEY is not set", 503)
     body = {
         "contents": [{"parts": [
-            {"text": PROMPT.format(year=year)},
+            {"text": PROMPT},
             {"inline_data": {"mime_type": mime_type, "data": base64.b64encode(image).decode()}},
         ]}],
         "generationConfig": {
@@ -214,4 +211,4 @@ def extract(image: bytes, mime_type: str, year: int) -> Draft:
         raise ExtractionError(f"Gemini returned HTTP {error.response.status_code}") from None
     except (httpx.HTTPError, KeyError, IndexError) as error:
         raise ExtractionError(f"Gemini call failed: {type(error).__name__}") from None
-    return parse_draft(text, year)
+    return parse_draft(text, today)

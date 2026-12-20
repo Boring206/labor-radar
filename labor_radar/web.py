@@ -93,8 +93,7 @@ def check_markdown(record: dict = Body(...), lang: str = Query(REFERENCE)) -> st
 async def extract(file: UploadFile = File(...)) -> dict:
     data = await file.read()
     try:
-        today = date.today()
-        draft = extraction.place_in_time(extraction.extract(data, file.content_type or "", today.year), today)
+        draft = extraction.extract(data, file.content_type or "", date.today())
     except extraction.ExtractionError as error:
         raise HTTPException(status_code=error.status, detail=str(error)) from None
     return draft.model_dump(mode="json")

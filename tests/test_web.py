@@ -121,8 +121,8 @@ def test_extract_places_a_yearless_january_after_the_december_it_follows(monkeyp
 
     monkeypatch.setattr(web, "date", Today)
     _fake_gemini(monkeypatch, {"document_type": "schedule", "unreadable": [], "shifts": [
-        {"date": "2026-12-30", "start": "17:00", "end": "22:00"},
-        {"date": "2026-01-01", "start": "10:00", "end": "18:00"},
+        {"date": "12-30", "start": "17:00", "end": "22:00"},
+        {"date": "01-01", "start": "10:00", "end": "18:00"},
     ]})
     body = client.post("/api/extract", files={"file": ("a.png", PNG, "image/png")}).json()
     assert [s["date"] for s in body["shifts"]] == ["2026-12-30", "2027-01-01"]

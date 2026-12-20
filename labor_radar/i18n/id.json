@@ -15,7 +15,7 @@
   "ui.upload.privacy": "Setelah Anda menekan \"Baca foto\", foto dikirim ke Google Gemini untuk diubah menjadi teks; alat ini tidak menyimpan foto. Sebelum mengunggah, tutupi nomor identitas, nomor rekening bank, dan data pribadi lain yang tidak diperlukan.",
   "ui.upload.reading": "AI sedang membaca foto…",
   "ui.upload.done": "AI membaca {shifts} shift. Silakan periksa satu per satu, dan langsung perbaiki yang salah.",
-  "ui.upload.year_adjusted": "Jadwal tidak mencantumkan tahun; tahun untuk tanggal di sekitar pergantian tahun ditentukan dari urutannya, mohon periksa.",
+  "ui.upload.year_adjusted": "Tanggal di foto tidak mencantumkan tahun; beberapa tanggal bukan tahun ini, jadi tahunnya diperkirakan dari tanggal hari ini, mohon periksa.",
   "ui.step.job": "2. Keadaan pekerjaan",
   "ui.step.shifts": "3. Shift kerja (silakan periksa setiap baris)",
   "ui.step.pay": "4. Gaji kotor di slip gaji (sebelum potongan asuransi)",
