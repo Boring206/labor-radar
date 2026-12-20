@@ -68,15 +68,15 @@ LINE_PHOTO_TEXT = {
 }
 
 # Run with argv[1] = engine.zip and argv[2] = tools/static/engine_entry.py. Unpacks the zip as the browser
-# does and takes the repo off the path (an editable install puts it there), so a file missing from the zip
-# fails here instead of being read from disk. Call _only_unpacked() after exec-ing the entry file.
+# does and takes every other copy of labor_radar off the path (an editable install puts one there, maybe from
+# another checkout), so a file missing from the zip fails here instead of being read from disk.
+# Call _only_unpacked() after exec-ing the entry file.
 ISOLATE = """
 import json, pathlib, sys, tempfile, zipfile
 sys.modules["fastapi"] = sys.modules["httpx"] = None
 _unpacked = pathlib.Path(tempfile.mkdtemp())
 zipfile.ZipFile(sys.argv[1]).extractall(_unpacked)
-_repo = pathlib.Path(sys.argv[2]).resolve().parents[2]
-sys.path[:] = [str(_unpacked)] + [p for p in sys.path if p and pathlib.Path(p).resolve() != _repo]
+sys.path[:] = [str(_unpacked)] + [p for p in sys.path if p and not (pathlib.Path(p) / "labor_radar").exists()]
 sys.meta_path[:] = [f for f in sys.meta_path if "editable" not in repr(f).lower()]
 
 def _only_unpacked():
