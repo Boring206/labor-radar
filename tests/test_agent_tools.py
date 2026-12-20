@@ -539,3 +539,13 @@ def test_the_tool_description_defines_each_option_in_the_form_wording():
     guide = tools.TOOLS["set_facts"].description
     assert "flexible = 店家每週排班，我上的時段不固定（常見於兼職）" in guide
     assert "rotating = 輪班制：公司有固定的幾個班別，員工分組輪流上" in guide
+
+
+def test_a_photo_over_new_year_stores_january_in_the_next_year(monkeypatch):
+    from datetime import date
+    fake_extract(monkeypatch, photo(shifts=[{"date": "2026-12-30", "start": "17:00", "end": "22:00"},
+                                            {"date": "2026-01-01", "start": "10:00", "end": "18:00"}]))
+    read, result = tools.call(said(Case()), "read_document", {}, ctx(attachment=PHOTO_FILE, today=date(2026, 12, 30)))
+    assert sorted(s["date"] for s in read.draft["shifts"]) == ["2026-12-30", "2027-01-01"]
+    assert result["years_inferred_from_schedule_order"] is True
+

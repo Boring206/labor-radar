@@ -22,7 +22,7 @@ from labor_radar.i18n import CATALOGS, REFERENCE, languages, resolve
 from labor_radar.intake import IntakeError, parse_record
 
 HERE = Path(__file__).parent
-SAMPLE = HERE.parent / "samples" / "lin_xiaomei.json"
+SAMPLES = HERE.parent / "samples"
 
 app = FastAPI(title="勞權雷達", docs_url="/api/docs")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
@@ -40,7 +40,8 @@ def meta() -> dict:
         "languages": languages(),
         "gemini": extraction.available(),
         "agent": extraction.available(),
-        "sample": json.loads(SAMPLE.read_text(encoding="utf-8")),
+        "sample": json.loads((SAMPLES / "lin_xiaomei.json").read_text(encoding="utf-8")),
+        "sample_new_year": json.loads((SAMPLES / "lin_xiaomei_new_year.json").read_text(encoding="utf-8")),
     }
 
 
@@ -70,7 +71,8 @@ def check_markdown(record: dict = Body(...), lang: str = Query(REFERENCE)) -> st
 async def extract(file: UploadFile = File(...)) -> dict:
     data = await file.read()
     try:
-        draft = extraction.extract(data, file.content_type or "", date.today().year)
+        today = date.today()
+        draft = extraction.place_in_time(extraction.extract(data, file.content_type or "", today.year), today)
     except extraction.ExtractionError as error:
         raise HTTPException(status_code=error.status, detail=str(error)) from None
     return draft.model_dump(mode="json")

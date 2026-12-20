@@ -6,7 +6,7 @@ worker reviews in the form; the rule engine never sees model output directly.
 
 import base64
 import os
-from datetime import date, time
+from datetime import date, time, timedelta
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -81,6 +81,43 @@ class Draft(BaseModel):
     pay_period_start: date | None = None
     pay_period_end: date | None = None
     unreadable: list[str] = []
+    year_adjusted: bool = False
+
+
+WRAP_SPAN = timedelta(days=183)
+FUTURE_SLACK = timedelta(days=62)
+
+
+def place_in_time(draft: Draft, today: date) -> Draft:
+    """Fix the years the prompt made the model assume for dates printed without one.
+
+    The model puts a yearless date in today's year. A schedule that runs past New Year then
+    has its January days land in the January just gone, and a December schedule photographed
+    in January lands next December. A schedule spans weeks, so dates more than half a year
+    apart within one year mean the early months belong to the next year, and work dated
+    months ahead belongs to the year before. Dates far outside that window are left for the
+    intake checks to refuse."""
+    days = [s.date for s in draft.shifts] + [d for d in (draft.pay_period_start, draft.pay_period_end) if d]
+    if not days:
+        return draft
+    wraps = len({d.year for d in days}) == 1 and max(days) - min(days) > WRAP_SPAN
+    early = {d for d in days if wraps and d.month <= 6}
+    moved = {d: d.replace(year=d.year + 1) if d in early else d for d in days}
+    latest = max(moved.values())
+    if today + FUTURE_SLACK < latest <= today + FUTURE_SLACK + timedelta(days=366):
+        try:
+            moved = {d: m.replace(year=m.year - 1) for d, m in moved.items()}
+        except ValueError:  # 2/29 has no counterpart a year away; leave it for the worker to fix
+            return draft
+    if all(d == m for d, m in moved.items()):
+        return draft
+    shifts = [s.model_copy(update={"date": moved[s.date]}) for s in draft.shifts]
+    return draft.model_copy(update={
+        "shifts": shifts,
+        "pay_period_start": moved.get(draft.pay_period_start) if draft.pay_period_start else None,
+        "pay_period_end": moved.get(draft.pay_period_end) if draft.pay_period_end else None,
+        "year_adjusted": True,
+    })
 
 
 def available() -> bool:
