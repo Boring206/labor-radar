@@ -1,0 +1,399 @@
+const WEEKDAYS = ["unknown", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const FIELDS = ["relationship", "shift_system", "special_hours_arrangement", "responsibility_system",
+  "overtime_consent", "pay_basis", "week_starts_on"];
+const FEEDBACK_UNDERSTOOD = ["clear", "partly", "unclear"];
+const FEEDBACK_STUCK = ["hours", "wage", "holiday", "result", "next_step", "none"];
+let strings = {};
+let meta = null;
+let lastStats = null;
+let lang = localStorage.getItem("lang") || "zh-TW";
+
+const $ = (id) => document.getElementById(id);
+const tr = (key, params = {}) =>
+  (strings[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => params[name] ?? "");
+const el = (tag, attrs = {}, ...children) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else node.setAttribute(k, v);
+  }
+  node.append(...children.filter((c) => c !== null && c !== undefined));
+  return node;
+};
+
+// **word** marks the highlighted words of a headline; a newline is a line break. Everything else stays text.
+function richText(text) {
+  const escaped = text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  return escaped.replace(/\*\*(.+?)\*\*/g, "<mark>$1</mark>").replace(/\n/g, "<br>");
+}
+
+async function loadStrings() {
+  strings = await (await fetch(`/api/i18n/${lang}`)).json();
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((node) => {
+    const text = tr(node.dataset.i18n);
+    if (node.hasAttribute("data-rich")) node.innerHTML = richText(text);
+    else node.textContent = node.hasAttribute("data-strip-number") ? text.replace(/^\s*\d+[.．、]\s*/, "") : text;
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((node) => { node.placeholder = tr(node.dataset.i18nPlaceholder); });
+  document.querySelectorAll("select[data-options]").forEach((select) => {
+    const current = select.value;
+    select.replaceChildren(...select.dataset.values.split(",").map((value) =>
+      el("option", { value, text: tr(`${select.dataset.options}.${value}`) })));
+    if (current) select.value = current;
+  });
+  const week = $("week_starts_on");
+  const currentWeek = week.value || "unknown";
+  week.replaceChildren(...WEEKDAYS.map((d) => el("option", { value: d, text: tr(`ui.weekday.${d}`) })));
+  week.value = currentWeek;
+  const info = meta.languages.find((l) => l.code === lang);
+  $("draft-banner").hidden = !info?.draft;
+  $("draft-banner").textContent = tr("ui.draft_banner");
+  updateShiftHours();
+  renderStats();
+}
+
+function renderStats() {
+  $("stats-count").hidden = !lastStats;
+  if (lastStats) $("stats-count").textContent = tr("ui.stats.count", { n: lastStats.checks.toLocaleString(), since: lastStats.since });
+}
+
+async function loadStats() {
+  if (!meta.stats) return;
+  const response = await fetch("/api/stats").catch(() => null);
+  lastStats = response?.ok ? await response.json() : null;
+  renderStats();
+}
+
+// Hours a shift lasts, as the engine counts them: an end at or before the start runs past midnight.
+function shiftMinutes(row) {
+  const value = (name) => row.querySelector(`[name=${name}]`).value;
+  const [start, end] = [value("start"), value("end")];
+  if (!start || !end) return null;
+  const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  let span = toMin(end) - toMin(start);
+  if (span <= 0) span += 24 * 60;
+  return Math.max(0, span - Number(value("break_minutes") || 0));
+}
+
+const fmtHours = (minutes) => String(Math.round((minutes / 60) * 100) / 100);
+
+function updateShiftHours() {
+  if (!$("shift-total")) return;
+  const rows = [...$("shift-rows").querySelectorAll("tr")];
+  let total = 0, counted = 0;
+  for (const row of rows) {
+    const minutes = shiftMinutes(row);
+    row.querySelector("td.hours").textContent = minutes === null ? "—" : fmtHours(minutes);
+    if (minutes !== null && row.querySelector("[name=date]").value) { total += minutes; counted += 1; }
+  }
+  $("shift-total").textContent = counted ? tr("ui.shift.total", { count: counted, hours: fmtHours(total) }) : "";
+}
+
+function shiftRow(shift = { date: "", start: "", end: "", break_minutes: 0 }) {
+  const input = (type, name, value) => el("input", { type, name, value: value ?? "" });
+  const remove = el("button", { type: "button", class: "link", text: tr("ui.remove") });
+  const cell = (key, child) => el("td", { "data-label": tr(key) }, child);
+  const row = el("tr", {},
+    cell("ui.shift.date", input("date", "date", shift.date)),
+    cell("ui.shift.start", input("time", "start", shift.start)),
+    cell("ui.shift.end", input("time", "end", shift.end)),
+    cell("ui.shift.break", input("number", "break_minutes", shift.break_minutes ?? 0)),
+    el("td", { class: "hours", "data-label": tr("ui.shift.hours") }),
+    el("td", {}, remove));
+  remove.addEventListener("click", () => { row.remove(); updateShiftHours(); });
+  row.addEventListener("input", updateShiftHours);
+  return row;
+}
+
+function fillForm(record) {
+  $("worker_name").value = record.worker?.name ?? "";
+  $("employer_name").value = record.employer?.name ?? "";
+  $("city").value = record.city ?? "";
+  $("period_start").value = record.period?.start ?? "";
+  $("period_end").value = record.period?.end ?? "";
+  const job = record.employment ?? {};
+  $("agreed_wage").value = job.agreed_wage ?? "";
+  $("agreed_monthly_hours").value = job.agreed_monthly_hours ?? "";
+  $("domestic_worker").checked = !!job.domestic_worker;
+  for (const field of FIELDS) if (job[field]) $(field).value = job[field];
+  $("shift-rows").replaceChildren(...(record.shifts ?? []).map(shiftRow));
+  updateShiftHours();
+  const slip = record.payslips?.[0];
+  $("gross_pay").value = slip?.gross_pay ?? "";
+  $("self_reported").checked = !!slip?.self_reported;
+  $("json").value = JSON.stringify(record, null, 2);
+}
+
+function readForm() {
+  const employment = { agreed_wage: Number($("agreed_wage").value), domestic_worker: $("domestic_worker").checked };
+  for (const field of FIELDS) employment[field] = $(field).value;
+  if ($("agreed_monthly_hours").value !== "") employment.agreed_monthly_hours = Number($("agreed_monthly_hours").value);
+  const period = { start: $("period_start").value, end: $("period_end").value };
+  const shifts = [...$("shift-rows").querySelectorAll("tr")].map((row) => {
+    const value = (name) => row.querySelector(`[name=${name}]`).value;
+    return { date: value("date"), start: value("start"), end: value("end"),
+      break_minutes: Number(value("break_minutes") || 0) };
+  }).filter((s) => s.date && s.start && s.end);
+  const record = {
+    worker: { name: $("worker_name").value || "—" },
+    employer: { name: $("employer_name").value || "—" },
+    city: $("city").value, employment, period, shifts, payslips: [],
+  };
+  const base = safeJson($("json").value);
+  if (base) {
+    record.worker = { ...base.worker, name: record.worker.name };
+    record.employer = { ...base.employer, name: record.employer.name };
+  }
+  if ($("gross_pay").value !== "") {
+    record.payslips = [{ period, gross_pay: Number($("gross_pay").value), self_reported: $("self_reported").checked }];
+  }
+  return record;
+}
+
+const safeJson = (text) => { try { return JSON.parse(text); } catch { return null; } };
+
+function showErrors(problems) {
+  const box = $("errors");
+  box.hidden = !problems.length;
+  box.replaceChildren(el("strong", { text: tr("ui.error") }), el("ul", {}, ...problems.map((p) => el("li", { text: p }))));
+}
+
+function findingCard(item, index) {
+  const citations = el("p", { class: "citations" }, `${tr("label.citations")}：`,
+    ...item.citations.flatMap((c, i) => [i ? "、" : "", el("a", { href: c.url, target: "_blank", rel: "noopener", text: c.label })]));
+  const calcs = item.calcs.length
+    ? el("table", { class: "calc" }, ...item.calcs.map((c) => el("tr", {}, el("td", { text: c.text }), el("td", { class: "num", text: `${c.amount} ${tr("label.ntd")}` }))))
+    : null;
+  const why = item.why_human.length
+    ? el("div", { class: "why" }, el("strong", { text: tr("label.why_human") }), el("ul", {}, ...item.why_human.map((w) => el("li", { text: w }))))
+    : null;
+  return el("article", { class: `finding ${item.verdict}` },
+    el("span", { class: "idx", text: String(index + 1).padStart(2, "0") }),
+    el("div", { class: "finding-body" },
+      el("header", {},
+        el("div", {}, el("span", { class: "badge", text: tr(`verdict.${item.verdict}`) }), el("h4", { text: item.title })),
+        item.amount ? el("span", { class: "amount", text: `${item.amount} ${tr("label.ntd")}` }) : null),
+      el("p", { text: item.explanation }), why, calcs, citations));
+}
+
+// English eyebrows are decoration only; the heading itself is translated.
+const EYEBROW = { violations: "VIOLATIONS", needs_human: "NEEDS REVIEW", notes: "NOTES", claim: "THE MATH",
+  disputes: "DISPUTED FACTS", evidence: "EVIDENCE", "not-checked": "NOT CHECKED", mediation: "MEDIATION DRAFT", referrals: "GET HELP" };
+
+function section(id, title, ...children) {
+  const key = id.replace(/^[a-z]+-result-|^result-/, "");
+  return el("section", { class: "card result-part", id },
+    el("div", { class: "part-head" }, el("p", { class: "eyebrow", text: EYEBROW[key] ?? "" }), el("h3", { text: title })),
+    el("div", { class: "body" }, ...children));
+}
+
+function downloadDraft(view) {
+  const blob = new Blob([view.mediation_draft], { type: "text/plain;charset=utf-8" });
+  el("a", { href: URL.createObjectURL(blob), download: "勞資爭議調解申請書草稿.txt" }).click();
+}
+
+function actionButton(text, cls, onClick) {
+  const button = el("button", { type: "button", class: cls, text });
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+// The draft is always Traditional Chinese. Its 爭點整理 appendix is shown on its own, right after the amount.
+const DISPUTE_MARK = "附件　爭點整理";
+
+function splitDraft(draft) {
+  const at = draft.indexOf(DISPUTE_MARK);
+  if (at < 0) return { form: draft, disputes: null };
+  const [appendix, ...rest] = draft.slice(at).split("\n\n");
+  return { form: [draft.slice(0, at).trimEnd(), ...rest].join("\n\n"), disputes: appendix };
+}
+
+function disputeBlock(text) {
+  const lines = text.split("\n");
+  return el("div", { class: "disputes" }, ...lines.slice(1).map((line) => {
+    const t = line.trim();
+    if (/^[一二三四五]、/.test(t)) return el("h4", { text: t });
+    const ask = t.startsWith("待確認：");
+    return el("p", { class: ask ? "ask" : /^\d+\./.test(t) ? "item" : "detail", text: t });
+  }));
+}
+
+const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
+
+function resultHero(view) {
+  const claim = view.claim;
+  const owes = claim.complete && !claim.settled;
+  const amount = owes
+    ? el("p", { class: "owed" }, Number(claim.shortfall).toLocaleString(), el("small", { text: tr("label.ntd") }))
+    : el("p", { class: "owed zero", text: claim.settled_message ?? claim.message ?? tr("ui.result.none_owed") });
+  const stat = (key, count) => el("div", { class: `stat ${key}` }, el("i", { class: `dot ${key}` }), el("b", { text: String(count) }), el("span", { text: tr(`verdict.${key}`) }));
+  return el("div", { class: "result-hero card" },
+    el("div", { class: "hero-amount" },
+      el("p", { class: "eyebrow", text: "YOUR RESULT" }),
+      owes ? el("p", { class: "owed-label", text: tr("ui.result.owed") }) : null, amount,
+      el("p", { class: "who", text: `${view.worker} / ${view.employer}　${view.period.start} ~ ${view.period.end}` })),
+    el("div", {},
+      el("div", { class: "stats" }, stat("violation", view.violations.length), stat("needs_human", view.needs_human.length)),
+      el("div", { class: "result-actions" },
+        actionButton(tr("ui.download_draft"), "primary", () => downloadDraft(view)),
+        actionButton(tr("ui.print"), "secondary", () => window.print()))));
+}
+
+// Picks one value from a row of buttons; a second tap on a toggle row clears it.
+function choiceRow(values, label, onPick, toggle = false) {
+  let picked = null;
+  const buttons = values.map((value) => actionButton(label(value), "chip", () => {
+    picked = toggle && picked === value ? null : value;
+    buttons.forEach((b, i) => { b.classList.toggle("selected", values[i] === picked); b.setAttribute("aria-pressed", String(values[i] === picked)); });
+    onPick(picked);
+  }));
+  return el("div", { class: "chip-row" }, ...buttons);
+}
+
+function feedbackCard() {
+  const answer = {};
+  const card = el("section", { class: "card feedback-card" });
+  const send = actionButton(tr("ui.feedback.send"), "primary", async () => {
+    send.disabled = true;
+    await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(answer) }).catch(() => {});
+    card.replaceChildren(el("p", { class: "feedback-thanks", text: tr("ui.feedback.thanks") }));
+  });
+  send.disabled = true;
+  card.append(
+    el("p", { class: "eyebrow", text: "FEEDBACK" }),
+    el("h3", { text: tr("ui.feedback.question") }),
+    choiceRow(FEEDBACK_UNDERSTOOD, (v) => tr(`ui.feedback.${v}`), (v) => { answer.understood = v; send.disabled = false; }),
+    el("p", { class: "hint", text: tr("ui.feedback.stuck_prompt") }),
+    choiceRow(FEEDBACK_STUCK, (v) => tr(`ui.feedback.stuck.${v}`), (v) => { if (v) answer.stuck = v; else delete answer.stuck; }, true),
+    el("div", { class: "row" }, send));
+  return card;
+}
+
+function renderResult(view, target = $("result"), scroll = true) {
+  const id = (name) => `${target.id}-${name}`;
+  const parts = [];
+  for (const [key, title] of [["violations", "section.violations"], ["needs_human", "section.needs_human"], ["notes", "section.notes"]]) {
+    if (view[key].length) parts.push(section(id(key), tr(title), ...view[key].map((item, i) => findingCard(item, i))));
+  }
+  if (!view.violations.length && !view.needs_human.length) parts.push(section(id("violations"), tr("section.violations"), el("p", { text: tr("summary.none") })));
+  const claim = view.claim;
+  if (claim.complete) {
+    const rows = claim.lines.map((l) => el("tr", {}, el("td", { text: l.text }), el("td", { class: "num", text: `${l.amount} ${tr("label.ntd")}` })));
+    rows.push(el("tr", { class: "total" }, el("td", { text: tr("claim.required") }), el("td", { class: "num", text: `${claim.required} ${tr("label.ntd")}` })));
+    rows.push(el("tr", {}, el("td", { text: claim.paid_label }), el("td", { class: "num", text: `− ${claim.paid} ${tr("label.ntd")}` })));
+    rows.push(el("tr", { class: "total big" }, el("td", { text: tr("claim.shortfall") }), el("td", { class: "num", text: `${Number(claim.shortfall).toLocaleString()} ${tr("label.ntd")}` })));
+    parts.push(section(id("claim"), tr("section.claim"), el("table", { class: "calc" }, ...rows),
+      claim.possible_extra ? el("p", { class: "hint", text: `${claim.possible_label}：${claim.possible_extra} ${tr("label.ntd")}` }) : null,
+      claim.settled_message ? el("p", { text: claim.settled_message }) : null,
+      el("p", { class: "hint", text: claim.rate_note })));
+  } else {
+    parts.push(section(id("claim"), tr("section.claim"), el("p", { text: claim.message })));
+  }
+  const draft = splitDraft(view.mediation_draft);
+  if (draft.disputes) parts.push(section(id("disputes"), tr("section.disputes"), disputeBlock(draft.disputes)));
+  parts.push(section(id("evidence"), tr("section.evidence"), el("ul", { class: "checklist" },
+    ...view.evidence.map((e) => el("li", {}, el("label", {}, el("input", { type: "checkbox" }), el("span", { text: e })))))));
+  if (view.not_checked.length) parts.push(section(id("not-checked"), tr("section.not_checked"), el("ul", {}, ...view.not_checked.map((n) => el("li", { text: n })))));
+  parts.push(section(id("mediation"), tr("section.mediation"), el("pre", { class: "draft", text: draft.form }),
+    actionButton(tr("ui.download_draft"), "secondary", () => downloadDraft(view))));
+  parts.push(section(id("referrals"), tr("section.referrals"), el("ul", { class: "referrals" }, ...view.referrals.map((r) =>
+    el("li", {}, el("span", { class: "tile", text: String(view.referrals.indexOf(r) + 1).padStart(2, "0") }),
+      el("strong", { text: r.name }), el("p", { text: r.detail }),
+      el("a", { href: r.url, target: "_blank", rel: "noopener" }, el("span", { text: host(r.url) }), el("i", { class: "go", text: "→" })))))));
+  const jump = el("nav", { class: "jump" }, ...parts.map((p) =>
+    el("a", { href: `#${p.id}`, text: p.querySelector("h3").textContent })));
+  const blocks = [resultHero(view), jump, ...parts, meta.stats ? feedbackCard() : null, el("p", { class: "disclaimer" }, view.disclaimer)].filter(Boolean);
+  blocks.forEach((block, i) => { block.classList.add("reveal"); block.style.setProperty("--i", Math.min(i, 8)); });
+  target.replaceChildren(...blocks);
+  target.hidden = false;
+  if (scroll) target.scrollIntoView({ behavior: "smooth" });
+}
+
+async function runCheck() {
+  const details = $("json").closest("details");
+  const record = details.open ? safeJson($("json").value) : readForm();
+  if (!record) { showErrors(["JSON"]); return $("errors").scrollIntoView({ behavior: "smooth", block: "center" }); }
+  const response = await fetch(`/api/check?lang=${encodeURIComponent(lang)}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(record),
+  });
+  const body = await response.json();
+  if (!response.ok) {
+    showErrors(Array.isArray(body.detail) ? body.detail : [JSON.stringify(body.detail)]);
+    return $("errors").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  showErrors([]);
+  $("json").value = JSON.stringify(record, null, 2);
+  renderResult(body);
+  loadStats();
+}
+
+async function runExtract() {
+  const file = $("photo").files[0];
+  if (!file) return;
+  $("upload-status").textContent = tr("ui.upload.reading");
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch("/api/extract", { method: "POST", body: form });
+  const draft = await response.json();
+  if (!response.ok) { $("upload-status").textContent = String(draft.detail); return; }
+  const record = readForm();
+  record.shifts = [...record.shifts, ...draft.shifts.map((s) => ({ ...s, start: s.start.slice(0, 5), end: s.end.slice(0, 5), break_minutes: s.break_minutes ?? 0 }))];
+  if (draft.worker_name) record.worker.name = draft.worker_name;
+  if (draft.employer_name) record.employer.name = draft.employer_name;
+  if (draft.hourly_wage) { record.employment.pay_basis = "hourly"; record.employment.agreed_wage = draft.hourly_wage; }
+  else if (draft.monthly_wage) { record.employment.pay_basis = "monthly"; record.employment.agreed_wage = draft.monthly_wage; }
+  const dates = record.shifts.map((s) => s.date).sort();
+  record.period.start ||= draft.pay_period_start || dates[0] || "";
+  record.period.end ||= draft.pay_period_end || dates[dates.length - 1] || "";
+  if (draft.gross_pay != null) record.payslips = [{ period: record.period, gross_pay: draft.gross_pay, self_reported: false }];
+  fillForm(record);
+  const notes = draft.year_adjusted ? [tr("ui.upload.year_adjusted")] : [];
+  $("upload-status").textContent = [tr("ui.upload.done", { shifts: draft.shifts.length }), ...notes, ...draft.unreadable].join(" ");
+}
+
+async function init() {
+  meta = await (await fetch("/api/meta")).json();
+  $("lang").replaceChildren(...meta.languages.map((l) => el("option", { value: l.code, text: l.name })));
+  $("lang").value = lang;
+  await loadStrings();
+  loadStats();
+  fillForm({ employment: { relationship: "employee", shift_system: "unknown", special_hours_arrangement: "no",
+    responsibility_system: "no", overtime_consent: "unknown", pay_basis: "hourly", week_starts_on: "unknown" }, shifts: [] });
+  if (!meta.gemini) { $("extract").disabled = true; $("upload-status").textContent = tr("ui.upload.no_key"); }
+  $("lang").addEventListener("change", async (e) => {
+    lang = e.target.value; localStorage.setItem("lang", lang); await loadStrings(); window.onLangChange?.();
+  });
+  const loadSample = (record) => {
+    fillForm(record);
+    $("job-card").scrollIntoView({ behavior: "smooth" });
+    $("job-card").classList.remove("flash"); void $("job-card").offsetWidth; $("job-card").classList.add("flash");
+  };
+  $("sample").addEventListener("click", () => loadSample(meta.sample));
+  $("sample-new-year").addEventListener("click", () => loadSample(meta.sample_new_year));
+  $("add-shift").addEventListener("click", () => $("shift-rows").append(shiftRow()));
+  $("check").addEventListener("click", runCheck);
+  $("extract").addEventListener("click", runExtract);
+  watchSteps();
+  window.initAgent?.();
+  $("json").addEventListener("change", () => { const r = safeJson($("json").value); if (r) fillForm(r); });
+}
+
+// The current step is the last one whose top has passed 40% of the window.
+function watchSteps() {
+  const links = [...document.querySelectorAll(".steps-nav a")];
+  if (!links.length) return;
+  let pending = false;
+  const update = () => {
+    pending = false;
+    const line = window.innerHeight * 0.4;
+    let current = links[0];
+    for (const a of links) if ($(a.dataset.step).getBoundingClientRect().top <= line) current = a;
+    links.forEach((a) => a.classList.toggle("current", a === current));
+  };
+  window.addEventListener("scroll", () => { if (!pending) { pending = true; requestAnimationFrame(update); } }, { passive: true });
+  update();
+}
+
+init();

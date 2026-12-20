@@ -1,0 +1,64 @@
+// Static build only. Answers the page's /api/* requests inside the browser: the rule engine runs in
+// Pyodide in a Web Worker, so a schedule and a wage never leave the device. Loaded before app.js.
+// The site's files may live on a CDN apart from the page, so every path is resolved from this script.
+(() => {
+  const SITE = new URL("..", document.currentScript.src);
+  const WAIT = {
+    "zh-TW": "第一次使用，正在手機上準備檢查程式（約 10 秒）…",
+    vi: "Lần đầu dùng: đang chuẩn bị công cụ kiểm tra trên máy của bạn (khoảng 10 giây)…",
+    id: "Pertama kali: sedang menyiapkan alat pemeriksa di perangkat Anda (sekitar 10 detik)…",
+    th: "ใช้ครั้งแรก: กำลังเตรียมตัวตรวจบนเครื่องของคุณ (ประมาณ 10 วินาที)…",
+  };
+  const realFetch = window.fetch.bind(window);
+  const workerUrl = new URL("static/engine-worker.js", SITE);
+  const worker = new Worker(URL.createObjectURL(new Blob([`import "${workerUrl}";`], { type: "text/javascript" })), { type: "module" });
+  const pending = new Map();
+  let ready = false;
+  let nextId = 0;
+
+  worker.onmessage = ({ data }) => {
+    if (data.ready) ready = true;
+    const settle = pending.get(data.id);
+    if (settle) { pending.delete(data.id); settle(data); }
+  };
+  const ask = (record, lang, markdown) => new Promise((settle) => {
+    const id = ++nextId;
+    pending.set(id, settle);
+    worker.postMessage({ id, record, lang, markdown });
+  });
+
+  const toast = (lang) => {
+    if (ready) return () => {};
+    const note = Object.assign(document.createElement("div"), { textContent: WAIT[lang] ?? WAIT["zh-TW"] });
+    note.setAttribute("role", "status");
+    note.style.cssText = "position:fixed;left:50%;top:1rem;transform:translateX(-50%);z-index:9999;background:#034A9E;color:#fff;padding:.7rem 1.2rem;border-radius:999px;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.2);width:max-content;max-width:90vw;text-align:center";
+    document.body.append(note);
+    return () => note.remove();
+  };
+
+  const respond = (status, body) => new Response(typeof body === "string" ? body : JSON.stringify(body), {
+    status, headers: { "Content-Type": typeof body === "string" ? "text/plain; charset=utf-8" : "application/json" },
+  });
+
+  window.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === "string" ? input : input.url, location.href);
+    if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return realFetch(input, init);
+    const path = url.pathname;
+    if (path === "/api/meta") return realFetch(new URL("api/meta.json", SITE));
+    const i18n = path.match(/^\/api\/i18n\/([\w-]+)$/);
+    if (i18n) {
+      const catalog = await realFetch(new URL(`api/i18n/${i18n[1]}.json`, SITE));
+      return catalog.ok ? catalog : realFetch(new URL("api/i18n/zh-TW.json", SITE));
+    }
+    if (path === "/api/check" || path === "/api/check.md") {
+      const lang = url.searchParams.get("lang") || "zh-TW";
+      const done = toast(lang);
+      const answer = await ask(String(init.body), lang, path.endsWith(".md"));
+      done();
+      if (answer.error) return respond(503, { detail: [answer.error] });
+      const out = JSON.parse(answer.out);
+      return respond(out.status, out.body);
+    }
+    return respond(404, { detail: ["not available in the online trial"] });
+  };
+})();
