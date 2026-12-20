@@ -25,7 +25,7 @@ const ctx = {
   JSON, Date, Object, Array, String, Number, Math,
 };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), ctx);
+vm.runInContext(fs.readFileSync(process.argv[process.argv.length - 1], "utf8"), ctx);
 const out = [];
 for (const body of JSON.parse(fs.readFileSync(0, "utf8"))) {
   const r = body === null ? ctx.doGet({ parameter: {} }) : ctx.doPost({ postData: { contents: body, type: "text/plain" } });
