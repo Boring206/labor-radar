@@ -17,3 +17,21 @@ def test_the_static_build_holds_the_page_its_answers_and_the_engine_but_no_serve
     names = zipfile.ZipFile(site / "engine.zip").namelist()
     assert "labor_radar/engine.py" in names and "labor_radar/i18n/zh-TW.json" in names
     assert not [n for n in names if n.endswith(("web.py", "extraction.py")) or "/agent/" in n]
+
+
+def test_a_counter_address_turns_on_trial_counts_and_a_line_account_is_passed_through(tmp_path):
+    site = tmp_path / "site"
+    build_static.main(site, stats_url="https://script.google.com/macros/s/TEST/exec", line_oa="https://lin.ee/abc123")
+    meta = json.loads((site / "api" / "meta.json").read_text(encoding="utf-8"))
+    assert meta["stats"] is True
+    assert meta["stats_url"] == "https://script.google.com/macros/s/TEST/exec"
+    assert meta["line_oa"] == "https://lin.ee/abc123"
+    assert (site / "static" / "stats.gs").exists() is False
+
+
+def test_without_a_counter_address_the_trial_counts_nothing(tmp_path):
+    site = tmp_path / "site"
+    build_static.main(site)
+    meta = json.loads((site / "api" / "meta.json").read_text(encoding="utf-8"))
+    assert meta["stats"] is False and "stats_url" not in meta
+    assert meta.get("line_oa") is None

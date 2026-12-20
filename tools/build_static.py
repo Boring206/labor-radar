@@ -78,7 +78,7 @@ def same_answers_as_the_server(engine: Path, records: list[dict]) -> None:
         raise SystemExit("the zipped engine answers differently from the server; nothing written")
 
 
-def main(out: Path, base: str = "") -> None:
+def main(out: Path, base: str = "", stats_url: str = "", line_oa: str = "") -> None:
     samples = [json.loads((ROOT / "samples" / name).read_text(encoding="utf-8"))
                for name in ("lin_xiaomei.json", "lin_xiaomei_new_year.json")]
     if out.exists():
@@ -90,7 +90,16 @@ def main(out: Path, base: str = "") -> None:
     same_answers_as_the_server(out / "engine.zip", samples)
 
     client = TestClient(web.app)
-    meta = client.get("/api/meta").json() | {"gemini": False, "agent": False, "stats": False}
+    meta = client.get("/api/meta").json() | {
+        "gemini": False,
+        "agent": False,
+        "stats": bool(stats_url),
+        "line_oa": line_oa or None,
+    }
+    if stats_url:
+        meta["stats_url"] = stats_url
+    else:
+        meta.pop("stats_url", None)
     (out / "api" / "i18n").mkdir(parents=True)
     (out / "api" / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     for lang in [entry["code"] for entry in meta["languages"]]:
@@ -101,12 +110,19 @@ def main(out: Path, base: str = "") -> None:
     anchor = '<script src="/static/app.js'
     if page.count(anchor) != 1:
         raise SystemExit("index.html no longer loads /static/app.js exactly once")
-    page = page.replace(anchor, '<script src="/static/browser-api.js?v=3"></script>\n  ' + anchor)
+    page = page.replace(anchor, '<script src="/static/browser-api.js?v=4"></script>\n  ' + anchor)
     page = page.replace('="/static/', f'="{base.rstrip("/")}/static/')
     (out / "index.html").write_text(page, encoding="utf-8")
     print(f"built {out} ({sum(1 for p in out.rglob('*') if p.is_file())} files)")
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    main(Path(args[0]).resolve(), args[args.index("--base") + 1] if "--base" in args else "")
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--base", default="")
+    parser.add_argument("--stats-url", default="")
+    parser.add_argument("--line-oa", default="")
+    opts = parser.parse_args()
+    main(opts.out.resolve(), opts.base, opts.stats_url, opts.line_oa)
