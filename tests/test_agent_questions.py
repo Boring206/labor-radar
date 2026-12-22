@@ -120,3 +120,11 @@ def test_confirmation_is_only_the_last_step(sample):
 def test_a_client_cannot_skip_the_required_facts_by_claiming_confirmation():
     case = Case(confirmed=True)
     assert questions.phase(case) is Phase.GATHER
+
+
+def test_the_page_is_told_how_many_questions_are_open_and_the_count_falls_with_each_answer(sample):
+    case = agent_case(sample, shift_system="unknown", relationship="unknown")
+    before = questions.describe(case, "zh-TW")
+    assert before["open"] >= len(before["questions"]) >= 1
+    after = questions.describe(case.model_copy(update={"answered": [before["questions"][0]["id"]]}), "zh-TW")
+    assert after["open"] == before["open"] - 1

@@ -550,3 +550,12 @@ def test_a_photo_over_new_year_stores_january_in_the_next_year(monkeypatch):
     assert sorted(s["date"] for s in read.draft["shifts"]) == ["2026-12-30", "2027-01-01"]
     assert result["years_guessed_from_today"] is True
 
+
+@pytest.mark.parametrize("removal_first", [True, False])
+def test_a_changed_shift_replaces_the_old_one_in_whichever_order_the_model_sends_it(removal_first):
+    words = "10/7 的班改成 08:00 到 13:00"
+    case = said(Case(draft={"shifts": [{"date": "2026-10-07", "start": "17:00", "end": "23:00"}]}), words)
+    remove = {"path": "shifts.remove", "value": ["2026-10-07"], "quote": words}
+    add = {"path": "shifts", "value": [{"date": "2026-10-07", "start": "08:00", "end": "13:00"}], "quote": words}
+    changed, result = tools.call(case, "set_facts", {"facts": [remove, add] if removal_first else [add, remove]}, ctx())
+    assert [s["start"] for s in changed.draft["shifts"]] == ["08:00"] and not result["rejected"]

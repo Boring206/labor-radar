@@ -5,12 +5,13 @@ import re
 
 import pytest
 
-from labor_radar.agent import questions
+from labor_radar.agent import questions, tools
 from labor_radar.agent.case import Case, Phase
 from labor_radar.agent.llm import LLMError, ScriptedLLM, Step, ToolCall
 from labor_radar.agent.loop import MAX_STEPS, run_turn
 from labor_radar.agent.questions import Tap
 from labor_radar.agent.tools import Attachment
+from labor_radar.i18n import CATALOGS
 
 OPENING = ("我在手搖飲打工，時薪185，10/7 17:00到23:00，10/8 08:00到13:00。老闆每週排班，今年是2026年。")
 SHIFTS = [{"date": "2026-10-07", "start": "17:00", "end": "23:00"},
@@ -315,7 +316,7 @@ def test_neither_the_photo_nor_the_key_reaches_the_trace_or_the_model(monkeypatc
 
     monkeypatch.setattr(extraction, "extract", lambda data, mime, year: extraction.Draft.model_validate(
         {"document_type": "schedule", "unreadable": [], "shifts": [{"date": "2026-10-07", "start": "17:00", "end": "23:00"}]}))
-    llm = ScriptedLLM([Step.calling(("read_document", {})), Step.saying("我讀到 1 筆班次，請問時薪是多少？")])
+    llm = ScriptedLLM([Step.saying("我讀到 1 筆班次，請問時薪是多少？")])
     result = run_turn(Case(), "這是班表", llm, "zh-TW", Attachment(b"PHOTO-BYTES-123", "image/png", "班表.png"))
     dumped = result.model_dump_json() + json.dumps([r.contents for r in llm.requests], ensure_ascii=False)
     assert "PHOTO-BYTES-123" not in dumped and "key-should-never-leak" not in dumped
@@ -338,42 +339,56 @@ def test_the_questions_the_ui_shows_match_the_ones_the_engine_ranks():
     assert {q["id"] for q in shown.questions["not_asked"]} == {q.id for q in questions.analyze(shown.case).not_asked}
 
 
-def test_an_attached_file_is_read_before_the_model_gets_to_choose(monkeypatch):
+def test_an_attached_file_is_read_before_the_model_is_asked_anything(monkeypatch):
     from labor_radar import extraction
 
     monkeypatch.setattr(extraction, "extract", lambda data, mime, year: extraction.Draft.model_validate(
-        {"document_type": "schedule", "unreadable": [], "shifts": []}))
-    attached = ScriptedLLM([Step.calling(("read_document", {})), Step.calling(("next_questions", {})), Step.saying("請告訴我時薪。")])
-    run_turn(Case(), "這是班表", attached, "zh-TW", Attachment(b"x", "image/png"))
-    assert [r.calls for r in attached.requests] == ["read_document", "any", "auto"]
+        {"document_type": "schedule", "unreadable": ["10/9 看不清楚"], "shifts": [{"date": "2026-10-07", "start": "17:00", "end": "23:00"}]}))
+    attached = ScriptedLLM([Step.calling(("next_questions", {})), Step.saying("請告訴我時薪。")])
+    result = run_turn(Case(), "這是班表", attached, "zh-TW", Attachment(b"x", "image/png"))
+    first = attached.requests[0]
+    assert "2026-10-07 17:00–23:00" in first.system and "10/9 看不清楚" in first.contents[-1]["parts"][-1]["text"]
+    assert "read_document" not in first.tools and [r.calls for r in attached.requests] == ["any", "auto"]
+    assert [e["tool"] for e in result.trace] == ["read_document", "next_questions"]
+
+
+def test_a_file_that_cannot_be_read_is_reported_to_the_model_and_the_turn_goes_on(monkeypatch):
+    from labor_radar import extraction
+
+    def fail(data, mime, year):
+        raise extraction.ExtractionError("the photo could not be read")
+
+    monkeypatch.setattr(extraction, "extract", fail)
+    llm = ScriptedLLM([Step.calling(("next_questions", {})), Step.saying("這張照片讀不出來，請直接告訴我時薪和上班時間。")])
+    result = run_turn(Case(), "這是班表", llm, "zh-TW", Attachment(b"x", "image/png"))
+    assert result.trace[0]["ok"] is False and "the photo could not be read" in llm.requests[0].contents[-1]["parts"][-1]["text"]
+    assert result.reply.startswith("這張照片讀不出來")
 
 
 def test_after_reading_the_file_the_model_must_write_or_ask_before_it_speaks(monkeypatch):
-    """Recorded 2026-11-08: after the forced read, a free model said it had noted the worker's words and never called set_facts."""
+    """Recorded 2026-11-08: after the file was read, a free model said it had noted the worker's words and never called set_facts."""
     from labor_radar import extraction
 
     monkeypatch.setattr(extraction, "extract", lambda data, mime, year: extraction.Draft.model_validate(
         {"document_type": "schedule", "unreadable": [], "shifts": []}))
-    llm = ScriptedLLM([Step.calling(("read_document", {})),
-                       set_facts(fact("employment.shift_system", "flexible", "老闆每週自己排班")),
+    llm = ScriptedLLM([set_facts(fact("employment.shift_system", "flexible", "老闆每週自己排班")),
                        Step.saying("記下了。")])
     result = run_turn(Case(), "老闆每週自己排班，這是班表", llm, "zh-TW", Attachment(b"x", "image/png"))
     assert result.case.draft["employment"]["shift_system"] == "flexible"
-    assert [r.calls for r in llm.requests] == ["read_document", "any", "auto"]
+    assert [r.calls for r in llm.requests] == ["any", "auto"]
 
 
-def test_a_call_repeated_within_one_step_runs_once(monkeypatch):
-    from labor_radar import extraction
-
-    reads = []
-    monkeypatch.setattr(extraction, "extract", lambda data, mime, year: reads.append(1) or extraction.Draft.model_validate(
-        {"document_type": "schedule", "unreadable": [], "shifts": []}))
-    llm = ScriptedLLM([Step.calling(("read_document", {}), ("read_document", {})), Step.calling(("next_questions", {})),
-                       Step.saying("請告訴我時薪。")])
-    result = run_turn(Case(), "這是班表", llm, "zh-TW", Attachment(b"x", "image/png"))
+def test_a_call_repeated_within_one_step_runs_once():
+    llm = ScriptedLLM([Step.calling(("next_questions", {}), ("next_questions", {})), Step.saying("請告訴我時薪。")])
+    result = run_turn(Case(), "你好", llm, "zh-TW")
     parts = llm.requests[1].contents[-1]["parts"]
-    assert len(reads) == 1 and [p["functionResponse"]["name"] for p in parts] == ["read_document", "read_document"]
-    assert parts[0] == parts[1] and [e["tool"] for e in result.trace] == ["read_document", "next_questions"]
+    assert [p["functionResponse"]["name"] for p in parts] == ["next_questions", "next_questions"] and parts[0] == parts[1]
+    assert [e["tool"] for e in result.trace] == ["next_questions"]
+
+
+def test_the_page_has_plain_words_for_every_tool():
+    for lang, catalog in CATALOGS.items():
+        assert not [name for name in tools.TOOLS if f"agent.tool.{name}" not in catalog], lang
 
 
 def test_the_model_is_told_a_tapped_answer_is_already_stored():

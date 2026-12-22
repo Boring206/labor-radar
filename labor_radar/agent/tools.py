@@ -224,7 +224,8 @@ def set_facts(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
         return _error(case, f"facts must be a list of 1 to {MAX_FACTS} items {{path, value, quote}}")
     new = case.model_copy(deep=True)
     applied, rejected = [], []
-    for item in facts:
+    # A changed shift arrives as a removal and an addition. Removing second would delete the new one too.
+    for item in sorted(facts, key=lambda f: not (isinstance(f, dict) and f.get("path") == "shifts.remove")):
         path = item.get("path") if isinstance(item, dict) else None
         if problem := _apply_fact(new, item):
             value = item.get("value") if isinstance(item, dict) else item
@@ -448,7 +449,8 @@ TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
          "in this message, and for a number it must contain that number. Enum "
          "fields accept only their listed values. A shift is {date: YYYY-MM-DD, start: HH:MM, end: HH:MM, "
          "break_minutes}; an end earlier than the start means the shift ends the next day. For path "
-         "'shifts' value is a list of shifts to add; for 'shifts.remove' it is a list of dates. Use the value "
+         "'shifts' value is a list of shifts to add; for 'shifts.remove' it is a list of dates. To change a shift's time, send both: "
+         "'shifts.remove' with its date and 'shifts' with the new shift. Use the value "
          "'unknown' when the worker says they do not know. Pick the option whose wording matches what the "
          "worker said, not the one that sounds closest to a legal term. "
          "Other values: employment.pay_basis hourly|monthly; employment.agreed_wage a number in NTD; "
@@ -460,8 +462,8 @@ TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
              "quote": {"type": "STRING", "description": "the worker's own words, copied exactly"},
          }, ("path", "value", "quote"))}}, ("facts",)), set_facts),
     Tool("next_questions",
-         "List what is still missing and the questions whose answer would change the result. Ask only "
-         "these, at most two per turn.", _object({}), next_questions),
+         "List what is still missing and the questions whose answer would change the result. The page "
+         "shows the first one with its options as buttons.", _object({}), next_questions),
     Tool("run_check",
          "Run the rule engine on the confirmed facts and return the findings, the amounts and the citations.",
          _object({}), run_check),

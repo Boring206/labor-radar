@@ -168,6 +168,7 @@ def describe(case: Case, lang: str) -> dict:
              "what_changes": what_changes(lang, i)}
             for i in analysis.ask[:TOP]
         ],
+        "open": len(analysis.ask),
         "not_asked": [{"id": q.id, "question": question_text(lang, q)} for q in analysis.not_asked],
         "not_asked_reason": t(lang, "agent.not_asked") if analysis.not_asked else "",
     }

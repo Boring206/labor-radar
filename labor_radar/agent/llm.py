@@ -16,6 +16,7 @@ import httpx
 from labor_radar import extraction
 
 AUTO, NONE, ANY = "auto", "none", "any"
+"""Whether a step lets the model choose, forbids tool calls, or demands one."""
 TIMEOUT = 90
 RETRY_STATUS = {429, 500, 502, 503}
 RETRIES = 2
@@ -53,13 +54,6 @@ class LLM(Protocol):
     def step(self, system: str, contents: list[dict], tools: list[dict], *, calls: str = AUTO) -> Step: ...
 
 
-def _calling_mode(calls: str) -> dict:
-    """AUTO lets the model choose, NONE forbids calls, ANY demands some call, a tool name demands that one."""
-    if calls in (AUTO, NONE, ANY):
-        return {"mode": calls.upper()}
-    return {"mode": "ANY", "allowedFunctionNames": [calls]}
-
-
 class GeminiLLM:
     """REST generateContent with function calling. The key comes only from GEMINI_API_KEY."""
 
@@ -77,10 +71,7 @@ class GeminiLLM:
         }
         if tools:
             body["tools"] = [{"functionDeclarations": tools}]
-            body["toolConfig"] = {"functionCallingConfig": _calling_mode(calls)}
-            if calls not in (AUTO, NONE, ANY):
-                # a forced single tool plus a thinking budget made gemini-2.5-flash stall for minutes; the step only picks a call
-                body["generationConfig"]["thinkingConfig"] = {"thinkingBudget": 0}
+            body["toolConfig"] = {"functionCallingConfig": {"mode": calls.upper()}}
         data = self._post(body, key)
         candidates = data.get("candidates") or []
         if not candidates:
