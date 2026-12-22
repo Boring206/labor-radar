@@ -46,7 +46,7 @@ flowchart LR
   3. 護欄檢查 AI 說出的每個數字、日期和條號都有依據。引擎結果出來前，AI 不能說「違法」「少給」。
 - **看不出結論的不下結論**：例如兼職的每週排班算不算輪班制有爭議，這種情況只列「需要專人判斷」，並說明原因。
 
-![AI 助理畫面：左邊是對話和只會影響結果的題目，右邊是資料表，每一欄標出來源](samples/agent_ui_clarify.png)
+![AI 助理畫面：上方是四個步驟，左邊的對話一次問一題會影響結果的題目，右邊是資料，每一項標出來源、可以按「改」](samples/agent_ui_clarify.png)
 
 ## 檢查的 11 項規定
 
@@ -121,7 +121,7 @@ uv run python -m labor_radar samples/lin_xiaomei.json
 uv run pytest -q
 ```
 
-共 602 個測試，輸出紀錄在 [`samples/pytest_output.txt`](samples/pytest_output.txt)。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。
+共 605 個測試，輸出紀錄在 [`samples/pytest_output.txt`](samples/pytest_output.txt)。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。
 
 ## 企劃書寫的功能，在程式哪裡
 
