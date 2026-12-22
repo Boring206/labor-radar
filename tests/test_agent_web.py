@@ -82,7 +82,7 @@ def _many_shifts_photographed(monkeypatch):
     shifts = [{"date": d, "start": "09:00", "end": "17:00"} for d in _days(1000)]
     monkeypatch.setattr(extraction, "extract", lambda data, mime, year: extraction.Draft.model_validate(
         {"document_type": "schedule", "unreadable": [], "shifts": shifts, "worker_name": "名" * 300}))
-    return Case(), "班表", [Step.calling(("read_document", {})), Step.saying("好")], {"file": ("a.png", PNG, "image/png")}
+    return Case(), "班表", [Step.saying("好")], {"file": ("a.png", PNG, "image/png")}
 
 
 def _a_long_report():
@@ -159,7 +159,7 @@ def test_a_photo_is_read_through_the_attachment(scripted, monkeypatch):
                                                 "shifts": [{"date": "2026-10-07", "start": "17:00", "end": "23:00"}]})
 
     monkeypatch.setattr(extraction, "extract", read)
-    scripted.script += [Step.calling(("read_document", {})), Step.saying("讀到了，請告訴我時薪。")]
+    scripted.script += [Step.saying("讀到了，請告訴我時薪。")]
     body = turn(Case(), "班表", file=("a.png", PNG, "image/png")).json()
     assert seen == {"data": PNG, "mime": "image/png"}
     assert body["case"]["draft"]["shifts"][0]["date"] == "2026-10-07"
