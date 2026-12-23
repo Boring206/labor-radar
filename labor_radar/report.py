@@ -60,6 +60,10 @@ def _item(lang: str, employment: Employment, assessment: Assessment, rule: Rule,
     }
 
 
+COMP_LEAVE_RULES = ("overtime_pay", "rest_day_pay")
+"""The two a worker may choose to take as time off instead of pay (勞基法 §32-1)."""
+
+
 def _claim(lang: str, assessment: Assessment) -> dict:
     claim = assessment.claim
     if claim.required is None:
@@ -72,6 +76,11 @@ def _claim(lang: str, assessment: Assessment) -> dict:
     )
     lines = [_calc(lang, claim.base)] + [_calc(lang, c) for f in claim.components for c in f.calcs]
     shortfall = claim.shortfall
+    if claim.possible:
+        settled = t(lang, "claim.settled_possible", amount=fmt.money(claim.possible_extra))
+    else:
+        settled = t(lang, "claim.settled_assumed" if claim.paid_assumed else "claim.settled")
+    overtime = any(f.rule_id in COMP_LEAVE_RULES for f in (*claim.components, *claim.possible))
     return {
         "complete": True,
         "lines": lines,
@@ -80,10 +89,13 @@ def _claim(lang: str, assessment: Assessment) -> dict:
         "paid": fmt.money(claim.paid),
         "shortfall": str(fmt.round_ntd(shortfall)),
         "settled": shortfall == 0,
-        "settled_message": t(lang, "claim.settled") if shortfall == 0 else None,
+        "settled_message": settled if shortfall == 0 else None,
+        "agreed_unpaid": t(lang, "claim.agreed_unpaid", agreed=fmt.money(claim.base.amount), paid=fmt.money(claim.paid))
+        if claim.agreed_unpaid else None,
         "possible_extra": fmt.money(claim.possible_extra) if claim.possible else None,
         "possible_label": t(lang, "claim.possible"),
         "rate_note": t(lang, "claim.rate_note"),
+        "comp_leave": t(lang, "claim.comp_leave") if overtime else None,
     }
 
 
@@ -170,7 +182,7 @@ def to_markdown(view: dict) -> str:
             out.append(f"- {claim['possible_label']}：{claim['possible_extra']} 元")
         if claim["settled_message"]:
             out.append(f"- {claim['settled_message']}")
-        out.append(f"- {claim['rate_note']}")
+        out += [f"- {note}" for note in (claim["agreed_unpaid"], claim["rate_note"], claim["comp_leave"]) if note]
     else:
         out.append(claim["message"])
     out += ["", f"## {t(view['lang'], 'section.evidence')}"] + [f"- [ ] {e}" for e in view["evidence"]]
