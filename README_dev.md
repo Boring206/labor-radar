@@ -42,7 +42,7 @@ uv run python tools/build_static.py <輸出資料夾> [--stats-url <Apps Script 
 
 ## LINE 官方帳號機器人
 
-讓勞工在 LINE 官方帳號直接拍班表、打卡紀錄或薪資單，由 Google Apps Script 轉交 Gemini 辨識後回覆連結，點開就會把辨識結果帶入線上試用版表單（`#line=` 片段）。辨識是 Apps Script 把照片交給 Gemini 完成，解析與計算在瀏覽器進行；照片和讀到的內容都不保存，讀到的內容只在回覆的連結裡。
+讓勞工在 LINE 官方帳號直接拍班表、打卡紀錄或薪資單，由 Google Apps Script 轉交 Gemini 辨識後回覆連結，點開就會把辨識結果帶入線上試用版表單（`#line=` 片段）。辨識是 Apps Script 把照片交給 Gemini 完成，解析與計算在瀏覽器進行。本工具不保存照片和讀到的內容，讀到的內容只在回覆的連結裡；Google 會依 Gemini API 條款短期留存紀錄。
 
 1. 產生部署用腳本（會自動填入與照片上傳相同的 `PROMPT`、`RESPONSE_SCHEMA`、`DEFAULT_MODEL` 與試用版網址）：
    ```bash
@@ -56,7 +56,7 @@ uv run python tools/build_static.py <輸出資料夾> [--stats-url <Apps Script 
    - `GEMINI_MODEL`（選填）：覆寫預設模型。
 4. 選擇 Deploy > New deployment > Web app（部署 → 新增部署作業 → 網頁應用程式），Execute as: Me（執行身分：我），Who has access: Anyone（存取權：所有人），複製產生的 `/exec` 網址。
 5. 到 LINE Developers Console 的 Messaging API 設定，將 Webhook URL 設為 `<exec 網址>?k=<WEBHOOK_KEY>`，並開啟「Use webhook」。按 Verify 會顯示 302 錯誤：Apps Script 處理完請求後會轉址，`doPost` 照常執行，可以在專案的「執行項目」看到這次呼叫。
-6. 到 LINE Official Account Manager（官方帳號管理後台）關閉「自動回應訊息」（Auto-reply）。
+6. 到 LINE Official Account Manager（官方帳號管理後台）的「回應設定」，關閉「自動回應訊息」（Auto-reply）和「聊天」。「聊天」開著時，勞工傳來的照片會留在後台，團隊成員都看得到，和機器人說的「不會保存照片」不符。
 7. 線上試用版更新後，用同一支檢查程式確認 LINE 連結能帶入表單（會擋掉使用統計，不算進健檢次數）：
    ```bash
    uv run --with playwright python tools/check_line_link.py --chrome <chromium 路徑> --url <線上試用版網址>
@@ -135,7 +135,7 @@ uv run --with playwright python tools/agent_ui_shot.py --chrome <chrome 路徑> 
 
 ### 設計原則
 
-AI 不判斷合法與否，也不計算金額。規則引擎判斷，護欄檢查 AI 說出口的每個數字。`extraction.py` 只轉錄照片，`intake.parse_record` 是資料進入引擎的唯一入口，代理人沿用這兩條界線。
+AI 不判斷合法與否，也不計算金額。規則引擎判斷，護欄檢查 AI 寫出的數字、日期和條號，擋不到的寫法見「已知限制」。`extraction.py` 只轉錄照片，`intake.parse_record` 是資料進入引擎的唯一入口，代理人沿用這兩條界線。
 
 ### 代理人模組（`labor_radar/agent/`）
 
@@ -218,5 +218,18 @@ AI 不判斷合法與否，也不計算金額。規則引擎判斷，護欄檢�
 - `Case` 由客戶端持有並送回，沒有簽章。伺服器只驗證格式，不能防止使用者竄改自己的案件，確認閘門防的是模型，不是使用者。使用者也能自己把 `reported` 設為真，但模型能引用的報告仍由伺服器從事實重算。
 - 按「確認資料」後，介面代工人送出一句固定的「我確認資料沒問題了」。這句是一般訊息，模型理論上能從裡面摘引文。
 - 照片內容是轉錄資料，其中的文字可能含對模型下指令的句子。工具閘門與護欄不依賴模型守規矩，但 `unreadable` 文字仍會進入模型的上下文。
-- 聊天文字與照片會傳給 Google Gemini。`labor_radar/rules/sources.md` 已記錄 Gemini API 資料使用的說明，同一段說明適用於對話文字：免費層的內容可能被用來改進產品。使用者在介面上會看到這個提醒。伺服器不保存對話、照片與金鑰。
-- 非中文介面的字串是機器翻譯草稿，介面會顯示草稿提示。
+- 聊天文字與照片會傳給 Google Gemini。`labor_radar/rules/sources.md` 已記錄 Gemini API 資料使用的說明，同一段說明適用於對話文字：免費額度的內容可能被用來改進產品，也可能由人工審閱，所以對外服務要用付費額度的金鑰。伺服器不保存對話、照片與金鑰。
+- 非中文介面的字串是機器翻譯草稿，介面會顯示草稿提示。節日名稱和「最低工資」等法律名詞保留中文，法條版本日期是民國年。
+
+規則引擎的限制：
+
+- 國定假日放假會被算成那一週的休息日。例如週五國定假日放假、週六上班、只有週日休息，工具不會提醒那週可能少了一天休息日。
+- 班次有 20 分鐘這類零頭時，算式裡的時數是四捨五入後的寫法，用計算機按出來會和金額差一點；金額是用沒有四捨五入的時數算的。
+
+### 用第二套算法核對
+
+`tools/oracle.py` 是只照法條和勞動部公開說明寫的第二套算法，不共用引擎的程式。`tools/oracle_diff.py` 產生隨機班表，兩邊各算一次，列出每一種不同；沒有說明原因的不同會讓它以結束碼 1 結束。改動規則後執行：
+
+```bash
+uv run python tools/oracle_diff.py 1500
+```
