@@ -96,7 +96,7 @@ def test_the_online_trial_engine_gives_the_same_answers_without_any_server_code(
     engine = tmp_path / "engine.zip"
     build_static.zip_engine(engine)
     texts = [MODEL_TEXT, "not json"]
-    run = subprocess.run([sys.executable, "-I", "-c", SELF_CHECK, str(engine), str(ENTRY), TODAY],
+    run = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", SELF_CHECK, str(engine), str(ENTRY), TODAY],
                          input=json.dumps(texts), capture_output=True, text=True, encoding="utf-8", check=True)
     good, bad = (json.loads(line) for line in run.stdout.splitlines())
     assert good == {"status": 200, "body": post_draft(MODEL_TEXT).json()}
