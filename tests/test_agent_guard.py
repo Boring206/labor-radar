@@ -1,6 +1,7 @@
 """The guard reads the model's words, not its internals: a number it cannot trace, or a verdict it may not give."""
 
 import json
+import time
 
 import pytest
 from conftest import agent_case
@@ -22,8 +23,8 @@ def reported(sample):
     return checked
 
 
-def bad(text, case, extra=()):
-    return [p.token for p in guard.check(text, case, report_for(case, "zh-TW"), extra)]
+def bad(text, case, extra=(), lang="zh-TW"):
+    return [p.token for p in guard.check(text, case, report_for(case, lang), extra, lang)]
 
 
 def kinds(text, case, extra=()):
@@ -41,9 +42,66 @@ def kinds(text, case, extra=()):
     "10/8 早上 08:00 又上班",
     "目前有 8 筆班次",
     "你提供的期間是 2026-10-05 到 2026-10-18",
+    "這是你 10 月的班表",
+    "10 月 5 日到 17 日的班表",
+    "10/7 晚上 11 點下班，隔天早上 8 點又上班",
+    "你的時薪是一百八十五元",
 ])
 def test_numbers_that_are_in_the_facts_pass(text, case):
     assert bad(text, case) == []
+
+
+@pytest.mark.parametrize("lang, text", [
+    ("vi", "Ngày 7/10 bạn làm từ 17:00 đến 23:00."),
+    ("vi", "Ngày 7 tháng 10 bạn làm từ 17 giờ đến 23 giờ."),
+    ("vi", "Các ca từ ngày 5 đến 17 tháng 10 năm 2026."),
+    ("vi", "Từ 05/10/2026 đến 17/10/2026, bạn đã nhận 8.140 Đài tệ."),
+    ("id", "Tanggal 7 Oktober kamu bekerja pukul 17.00 sampai 23.00."),
+    ("id", "Tanggal 7/10 kamu bekerja dari jam 17.00. Kamu menerima NT$8.140."),
+    ("id", "Saya membaca jadwal 5–17 Oktober 2026."),
+    ("th", "วันที่ 7 ตุลาคม คุณทำงาน 17.00–23.00 น."),
+    ("th", "วันที่ 5 ถึง 17 ต.ค. มี 8 กะ"),
+])
+def test_dates_times_and_amounts_in_the_worker_languages_own_notation_pass(lang, text, case):
+    assert bad(text, case, lang=lang) == []
+
+
+@pytest.mark.parametrize("lang, text, token", [
+    ("vi", "Ngày 9/10 bạn có đi làm.", "9/10"),
+    ("vi", "Ngày 7 tháng 11 bạn có đi làm.", "11/7"),
+    ("vi", "Bạn bắt đầu lúc 16 giờ.", "16:00"),
+    ("vi", "Bạn đã nhận 8.150 Đài tệ.", "8,150"),
+    ("id", "Tanggal 9 Oktober kamu bekerja.", "10/9"),
+    ("th", "วันที่ 9 ตุลาคม คุณทำงาน", "10/9"),
+])
+def test_a_wrong_date_time_or_amount_in_that_notation_is_caught(lang, text, token, case):
+    assert bad(text, case, lang=lang) == [token]
+
+
+def test_a_clock_time_with_its_half_of_the_day_means_that_half_only(case):
+    assert bad("你早上 10 點上班，下午 6 點下班，晚上 11 點半到家？", with_turn(case, "user", "23:30 到家，18:00 下班")) == []
+    assert bad("你早上 8 點上班", case) == []
+    assert bad("你晚上 8 點上班", case) == ["20:00"]
+    assert bad("你凌晨 5 點上班", case) == ["05:00"]
+
+
+@pytest.mark.parametrize("text", ["千萬不要先簽名，萬一老闆不給，再找人幫忙。", "你說得十分清楚，這兩題我們一起看。",
+                                  "加班費這一塊，我們一塊看。"])
+def test_ordinary_words_made_of_numeral_characters_pass(text, case):
+    assert bad(text, case) == []
+
+
+@pytest.mark.parametrize("rule_id, answer", [
+    ("overtime_pay", "第 24 條說，平日加班前 2 小時，每小時要加給 1/3，再加班 2 小時要加給 2/3。"),
+    ("regular_hours", "第 30 條說，正常工時一天不能超過 8 小時，一週不能超過 40 小時。"),
+    ("monthly_overtime_cap", "第 32 條說，加班一個月不能超過 46 小時，經過同意可以到 54 小時，每 3 個月不能超過 138 小時。"),
+    ("regular_leave", "第 36 條說，每 7 天要有 2 天休息。"),
+])
+def test_an_article_explained_in_digits_passes_once_the_tool_has_read_it(rule_id, answer, reported):
+    context = Ctx(lang="zh-TW")
+    call(reported, "explain_rule", {"rule_id": rule_id}, context)
+    assert bad(answer, reported, context.grounding(reported)) == []
+    assert bad("第 24 條說，要加給 3/4。", reported, context.grounding(reported)) == ["3/4"]
 
 
 @pytest.mark.parametrize("text, token", [
@@ -67,6 +125,12 @@ def test_numbers_that_are_in_the_facts_pass(text, case):
     ("\n4.5 小時", "4.5"),
     ("\n1.9萬", "19,000"),
     ("\n2.5 倍", "2.5"),
+    ("這是你 9 月的班表", "9 月"),
+    ("你 10/7 晚上 9 點下班", "21:00"),
+    ("你可以多拿一萬五千元", "15,000"),
+    ("大概兩千塊", "2,000"),
+    ("補你五十元", "50"),
+    ("依第九十九條", "第 99 條"),
 ])
 def test_numbers_that_appear_from_nowhere_are_caught(text, token, case):
     assert bad(text, case) == [token]
@@ -88,6 +152,14 @@ def test_an_article_cited_without_its_ordinal_or_in_another_language_matches(rep
     assert bad("Theo Điều 35, bạn được nghỉ giải lao", reported) == []
 
 
+@pytest.mark.parametrize("asked", ["那第 84 條之 1 呢？", "那第八十四條之一呢？", "那第 84-1 條呢？"])
+def test_an_article_with_a_sub_number_is_the_same_article_in_every_spelling(asked, reported):
+    case = with_turn(reported, "user", asked)
+    for spelling in ("第 84-1 條", "第 84 條之 1", "第八十四條之一"):
+        assert bad(f"這份報告沒有檢查勞基法{spelling}。", case) == []
+        assert bad(f"這份報告沒有檢查勞基法{spelling}。", reported) == ["第 84-1 條"]
+
+
 def test_a_name_read_from_a_photo_vouches_for_no_number():
     case = Case(draft={"employer": {"name": "店名 加班費3000"}, "worker": {"name": "7-11 店員"}})
     assert bad("加班費 3000 元", case) == ["3,000"]
@@ -99,6 +171,17 @@ def test_a_huge_number_is_caught_instead_of_crashing(case):
     assert guard.check(f"你應該拿到 {huge} 元", case, None)
     long_talk = with_turn(Case(), "user", huge)
     assert bad("好的", long_talk) == []
+
+
+@pytest.mark.parametrize("filler", ["一", "1."])
+def test_a_long_run_of_numerals_is_read_in_time(filler):
+    """The client sends the history, so a reader that slows down with the square of its length is a way to hang the server."""
+    talk = Case()
+    for _ in range(10):
+        talk = with_turn(with_turn(talk, "user", (filler * 6000)[:6000]), "assistant", "好")
+    start = time.perf_counter()
+    assert bad("好的", talk) == []
+    assert time.perf_counter() - start < 5
 
 
 def test_the_same_number_from_the_assistants_own_earlier_reply_does_not_count(case):

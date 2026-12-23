@@ -7,18 +7,19 @@ article requires, shown line by line as `Calc`s.
 
 from collections import defaultdict
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from fractions import Fraction
 from itertools import pairwise
 
 from labor_radar import fmt
 from labor_radar.i18n import Text
-from labor_radar.model import NTD, WEEKDAYS, Answer, PayBasis, ShiftSystem
+from labor_radar.model import NTD, WEEKDAYS, Answer, PayBasis, Shift, ShiftSystem
 from labor_radar.rules import holidays, law, minimum_wage
 from labor_radar.rules.core import Calc, Finding, Gate, Rule, Verdict
 from labor_radar.rules.ledger import (
     FULL_TIME_MONTHLY_HOURS,
     NORMAL_DAY_HOURS,
+    Day,
     DayKind,
     Ledger,
 )
@@ -40,6 +41,7 @@ MIN_BREAK_MINUTES = 30
 
 OVERTIME_TIERS = ((Fraction(2), Fraction(1, 3)), (None, Fraction(2, 3)))
 REST_DAY_TIERS = ((Fraction(2), Fraction(4, 3)), (None, Fraction(5, 3)))
+HOURLY_REST_DAY_TIERS = ((Fraction(2), Fraction(1, 3)), (Fraction(6), Fraction(2, 3)), (None, Fraction(5, 3)))
 
 
 def _split(hours: Fraction, tiers) -> Iterator[tuple[int, Fraction, Fraction]]:
@@ -50,6 +52,23 @@ def _split(hours: Fraction, tiers) -> Iterator[tuple[int, Fraction, Fraction]]:
         if take > 0:
             yield index, take, rate
         remaining -= take
+
+
+def _hours_by_minimum(ledger: Ledger) -> dict[minimum_wage.MinimumWage | None, dict[date, Fraction]]:
+    """Hours worked under each minimum wage. A new one starts at 00:00 on 1 January (最低工資法 §14), which can fall
+    inside an overnight shift. The record does not say when the break was, so all of it comes off the hours after
+    midnight: that gives the lower amount."""
+    by_row: dict[minimum_wage.MinimumWage | None, dict[date, Fraction]] = defaultdict(lambda: defaultdict(Fraction))
+    for shift in ledger.record.shifts:
+        row, after = minimum_wage.in_force_on(shift.workday), minimum_wage.in_force_on(shift.end.date())
+        late = Fraction(0)
+        if after is not None and after is not row:
+            past_midnight = shift.end - datetime.combine(shift.end.date(), time())
+            late = Fraction(max(0, int(past_midnight.total_seconds()) // 60 - shift.break_minutes), 60)
+        by_row[row][shift.workday] += shift.hours - late
+        if late:
+            by_row[after][shift.end.date()] += late
+    return by_row
 
 
 def check_minimum_wage(ledger: Ledger) -> Iterator[Finding]:
@@ -66,15 +85,13 @@ def check_minimum_wage(ledger: Ledger) -> Iterator[Finding]:
                        "last": fmt.day(minimum_wage.LAST_COVERED_DAY)})
 
     if e.pay_basis is PayBasis.HOURLY:
-        by_row: dict[minimum_wage.MinimumWage, list] = defaultdict(list)
-        for d in worked:
-            if d.minimum is not None and d.minimum.hourly > e.agreed_wage:
-                by_row[d.minimum].append(d)
-        for row, days in by_row.items():
-            total = sum((d.hours for d in days), Fraction(0))
+        for row, hours_on in _hours_by_minimum(ledger).items():
+            if row is None or row.hourly <= e.agreed_wage:
+                continue
+            total = sum(hours_on.values(), Fraction(0))
             gap = row.hourly - e.agreed_wage
             yield Finding(
-                "minimum_wage", Verdict.VIOLATION, "hourly", tuple(d.day for d in days),
+                "minimum_wage", Verdict.VIOLATION, "hourly", tuple(hours_on),
                 {"agreed": fmt.money(e.agreed_wage), "minimum": fmt.money(row.hourly),
                  "since": fmt.day(row.effective_from), "name": row.name},
                 (Calc("calc.minimum_wage.hourly",
@@ -130,7 +147,7 @@ def _monthly_minimum(ledger: Ledger, year: int, month: int) -> Iterator[Finding]
 
 
 def check_regular_hours(ledger: Ledger) -> Iterator[Finding]:
-    long_days = [d for d in ledger.worked_days() if d.kind is DayKind.NORMAL and d.hours > NORMAL_DAY_HOURS]
+    long_days = [d for d in ledger.worked_days() if d.kind is not DayKind.REST_DAY and d.hours > NORMAL_DAY_HOURS]
     if long_days:
         yield Finding(
             "regular_hours", Verdict.NOTE, "over_8", tuple(d.day for d in long_days),
@@ -142,7 +159,7 @@ def check_regular_hours(ledger: Ledger) -> Iterator[Finding]:
 def check_overtime_pay(ledger: Ledger) -> Iterator[Finding]:
     monthly = ledger.employment.pay_basis is PayBasis.MONTHLY
     for d in ledger.worked_days():
-        if d.kind not in (DayKind.NORMAL, DayKind.HOLIDAY) or d.hours <= NORMAL_DAY_HOURS:
+        if d.kind is DayKind.REST_DAY or d.hours <= NORMAL_DAY_HOURS:
             continue
         rate = ledger.hourly_rate(d)
         calcs = []
@@ -220,10 +237,13 @@ def check_quarterly_overtime(ledger: Ledger) -> Iterator[Finding]:
 def check_shift_rest(ledger: Ledger) -> Iterator[Finding]:
     """The variant text depends on the answer: only "rotating" lets it say §34 applies."""
     rotating = ledger.employment.shift_system is ShiftSystem.ROTATING
-    shifts = sorted(ledger.record.shifts, key=lambda s: s.start)
+    shifts = ledger.record.shifts
+    hours: dict[date, list[tuple[str, str]]] = {}
+    for shift in shifts:
+        hours.setdefault(shift.workday, []).append(shift.clock)
     for before, after in pairwise(shifts):
-        if after.workday == before.workday or after.clock == before.clock:
-            continue
+        if after.workday == before.workday or hours[after.workday] == hours[before.workday]:
+            continue  # the same hours on both days, in one part or several, are not a change of shift
         rest = after.start - before.end
         if rest < MIN_REST:
             variant = "under_8" if rest < MIN_REST_ANNOUNCED else "under_11"
@@ -251,16 +271,20 @@ def check_rest_break(ledger: Ledger) -> Iterator[Finding]:
             no_break.append(shift)
         elif shift.break_minutes < breaks_needed * MIN_BREAK_MINUTES:
             short.append(shift)
+
+    def days(shifts: list[Shift]) -> tuple[date, ...]:
+        return tuple(dict.fromkeys(s.workday for s in shifts))
+
     if no_break:
         yield Finding(
-            "rest_break", Verdict.VIOLATION, "no_break", tuple(s.workday for s in no_break),
-            {"count": len(no_break), "dates": fmt.days(s.workday for s in no_break),
+            "rest_break", Verdict.VIOLATION, "no_break", days(no_break),
+            {"count": len(days(no_break)), "dates": fmt.days(days(no_break)),
              "longest": fmt.hours(max(s.hours for s in no_break))},
         )
     if short:
         yield Finding(
-            "rest_break", Verdict.NEEDS_HUMAN, "short_break", tuple(s.workday for s in short),
-            {"count": len(short), "dates": fmt.days(s.workday for s in short)},
+            "rest_break", Verdict.NEEDS_HUMAN, "short_break", days(short),
+            {"count": len(days(short)), "dates": fmt.days(days(short))},
         )
 
 
@@ -292,19 +316,21 @@ def check_regular_leave(ledger: Ledger) -> Iterator[Finding]:
 
 
 def check_rest_day_pay(ledger: Ledger) -> Iterator[Finding]:
-    """§24 II premiums. 月薪 already pays one day (8 h) of each 休息日, so a monthly-paid
-    worker is also owed each hour past 8 itself; hourly base pay already counts every hour."""
+    """§24 II pays the day 4/3, 5/3 and, past 8 h, 8/3 of the hourly wage: the same three rates in the
+    ministry's 月薪制 and 時薪制 calculators. 月薪 holds none of it. Hourly base pay already counts every
+    hour once, so an hourly worker is still owed those rates less 1."""
     monthly = ledger.employment.pay_basis is PayBasis.MONTHLY
     for d in ledger.worked_days():
         if d.kind is not DayKind.REST_DAY:
             continue
         rate = ledger.hourly_rate(d)
+        tiers, label = (REST_DAY_TIERS, "tier") if monthly else (HOURLY_REST_DAY_TIERS, "hourly_tier")
         calcs = [
-            Calc(f"calc.rest_day_pay.tier{tier + 1}",
+            Calc(f"calc.rest_day_pay.{label}{tier + 1}",
                  {"date": fmt.day(d.day), "hours": fmt.hours(hours), "rate": fmt.money(rate),
                   "factor": fmt.factor(premium)},
                  NTD(hours * rate * premium))
-            for tier, hours, premium in _split(d.hours, REST_DAY_TIERS)
+            for tier, hours, premium in _split(d.hours, tiers)
         ]
         beyond = d.hours - NORMAL_DAY_HOURS
         if monthly and beyond > 0:
@@ -326,6 +352,24 @@ def _holiday_extra(ledger: Ledger, day) -> Calc:
                 NTD(within * rate))
 
 
+def _may_be_days_off(ledger: Ledger, worked: list[Day]) -> set[date]:
+    """Worked holidays that may have been the 休息日 or 例假. The holiday then moves to another day (施行細則 §23-1),
+    and which day that was is unknown.
+
+    A cycle with one day off missing has one such day, so of three worked holidays two are owed double for certain.
+    The dearest ones are left open, which keeps the certain amount a floor."""
+    by_cycle: dict[date, list[Day]] = {}
+    for d in worked:
+        if d.days_off_missing:
+            by_cycle.setdefault(d.cycle, []).append(d)
+    open_days: set[date] = set()
+    for days in by_cycle.values():
+        days.sort(key=lambda d: (_holiday_extra(ledger, d).amount, d.day), reverse=True)
+        open_days |= {d.day for n, d in enumerate(days)
+                      if n < d.days_off_missing or d.kind in (DayKind.REST_DAY, DayKind.REGULAR_LEAVE)}
+    return open_days
+
+
 def check_holiday_pay(ledger: Ledger) -> Iterator[Finding]:
     period = ledger.record.period
     if period.start < holidays.COVERED.start or period.end > holidays.COVERED.end:
@@ -335,13 +379,21 @@ def check_holiday_pay(ledger: Ledger) -> Iterator[Finding]:
         day for shift in ledger.record.shifts if shift.crosses_midnight
         for day in (shift.workday, shift.end.date()) if holidays.on(day)
     }
+    open_days = _may_be_days_off(ledger, [
+        d for d in ledger.worked_days()
+        if d.day not in straddled and d.holiday is not None and not d.holiday.voters_only
+    ])
     for d in ledger.worked_days():
         if d.day in straddled:
             continue
         params = {"date": fmt.day(d.day), "hours": fmt.hours(d.hours)}
-        if d.kind is DayKind.HOLIDAY:
-            yield Finding("holiday_pay", Verdict.VIOLATION, "worked", (d.day,),
-                          params | {"holiday": d.holiday.name}, (_holiday_extra(ledger, d),))
+        if d.holiday is not None and not d.holiday.voters_only:
+            params |= {"holiday": d.holiday.name}
+            if d.day in open_days:
+                yield Finding("holiday_pay", Verdict.NEEDS_HUMAN, _cycle_variant(ledger, "worked_short_week"), (d.day,),
+                              params | cycle_params(ledger), (_holiday_extra(ledger, d),))
+            else:
+                yield Finding("holiday_pay", Verdict.VIOLATION, "worked", (d.day,), params, (_holiday_extra(ledger, d),))
         elif d.kind is DayKind.NORMAL and d.holiday is not None and d.holiday.voters_only:
             within, rate = min(d.hours, NORMAL_DAY_HOURS), ledger.hourly_rate(d)
             yield Finding("holiday_pay", Verdict.NEEDS_HUMAN, "voting_day", (d.day,),

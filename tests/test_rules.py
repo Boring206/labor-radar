@@ -4,6 +4,7 @@ hand from the article text, never read back from the engine."""
 from datetime import date
 from fractions import Fraction
 
+import pytest
 from conftest import found, make, run
 
 from labor_radar.rules.core import Verdict
@@ -98,7 +99,7 @@ def test_monthly_part_timer_at_the_prorated_floor_is_lawful():
 
 
 def test_monthly_part_timer_premiums_use_the_wage_over_agreed_hours():
-    shifts = [("2026-10-05", "08:00", "19:00", 60), ("2026-10-10", "09:00", "13:00")] + PART_TIME_OCTOBER[3:]
+    shifts = [("2026-10-05", "08:00", "19:00", 60), ("2026-10-10", "09:00", "13:00")] + PART_TIME_OCTOBER[4:]
     a = run(make(shifts, "2026-10-01", "2026-10-31", pay_basis="monthly", agreed_wage=20000,
                  agreed_monthly_hours=88))
     [overtime] = found(a, "overtime_pay", Verdict.VIOLATION)
@@ -119,6 +120,13 @@ def test_hours_past_eight_on_a_normal_day_are_overtime():
     [note] = found(a, "regular_hours")
     assert note.verdict is Verdict.NOTE
     assert note.params["overtime"] == "2"
+
+
+def test_long_days_on_a_holiday_or_a_worked_regular_leave_day_are_counted_too():
+    shifts = [(d, "08:00", "19:00", 60) for d in NEXT_WEEK] + [("2026-10-10", "08:00", "20:00", 60)]
+    [note] = found(run(make(shifts, MON, NEXT_WEEK[-1])), "regular_hours")
+    # 7 天裡有 1 天是休息日，整天另外算；其餘 6 天各 2 小時，加上國慶日 3 小時
+    assert (note.params["days"], note.params["overtime"]) == (7, "15")
 
 
 # 勞動基準法第24條第1項
@@ -257,15 +265,45 @@ def test_sixth_work_day_in_a_week_is_paid_as_rest_day_using_the_shortest_day():
     a = run(make(shifts, NEXT_WEEK[0], sun))
     [f] = found(a, "rest_day_pay", Verdict.VIOLATION)
     assert f.dates[0].isoformat() == sat
-    assert f.amount == 2 * 200 * Fraction(4, 3) + 3 * 200 * Fraction(5, 3)
+    # 當天應給 2 小時 × 4/3 ＋ 3 小時 × 5/3，雇主已照時薪付了 5 小時
+    assert f.amount == 200 * (2 * Fraction(4, 3) + 3 * Fraction(5, 3)) - 5 * 200
 
 
-def test_holiday_worked_is_not_picked_as_the_rest_day():
+# 施行細則第23-1條：國定假日遇到休息日或例假，另外補假；勞動部常見問答 7239：補假那天才是國定假日。
+# 115 年 10 月 10 日是星期六。週一到週五上班、這天也上班的人，這天可能本來就是他的休息日。
+OCTOBER_10_WEEK = [(d, "09:00", "18:00", 60) for d in (MON, TUE, WED, THU, FRI, SAT)]
+
+
+def test_a_holiday_worked_in_a_week_without_two_days_off_may_have_been_the_rest_day():
+    a = run(make(OCTOBER_10_WEEK, "2026-10-01", "2026-10-31", pay_basis="monthly", agreed_wage=36000))
+    # 是休息日：150 × (2 × 4/3 ＋ 6 × 5/3) ＝ 1,900，另外補假。本來就是上班日：再多一日工資 1,200。
+    assert a.claim.shortfall == 1900
+    [holiday] = found(a, "holiday_pay")
+    assert (holiday.verdict, holiday.dates[0].isoformat(), holiday.amount) == (Verdict.NEEDS_HUMAN, SAT, 1200)
+    assert a.claim.possible_extra == 1200
+
+
+def test_an_employer_who_paid_the_rest_day_and_moved_the_holiday_is_not_accused():
+    a = run(make(OCTOBER_10_WEEK, "2026-10-01", "2026-10-31", pay_basis="monthly", agreed_wage=36000,
+                 payslip=36000 + 1900))
+    assert a.claim.shortfall == 0
+    assert found(a, "holiday_pay", Verdict.VIOLATION) == []
+
+
+def test_a_short_holiday_shift_can_be_the_shortest_day_of_the_week():
     shifts = [(d, "09:00", "18:00", 60) for d in (MON, TUE, WED, THU, FRI)] + [(SAT, "10:00", "15:00")]
     a = run(make(shifts, MON, SUN))
     [rest] = found(a, "rest_day_pay", Verdict.VIOLATION)
-    [holiday] = found(a, "holiday_pay", Verdict.VIOLATION)
-    assert (rest.dates[0].isoformat(), holiday.dates[0].isoformat()) == (MON, SAT)
+    assert rest.dates[0].isoformat() == SAT
+    assert rest.amount == 200 * (2 * Fraction(4, 3) + 3 * Fraction(5, 3)) - 5 * 200
+    [holiday] = found(a, "holiday_pay")
+    assert (holiday.verdict, holiday.amount) == (Verdict.NEEDS_HUMAN, 5 * 200)
+
+
+def test_a_holiday_worked_in_a_week_with_two_days_off_is_paid_double():
+    a = run(make([(d, "09:00", "18:00", 60) for d in (MON, TUE, WED, SAT)], MON, SUN))
+    [holiday] = found(a, "holiday_pay")
+    assert (holiday.verdict, holiday.amount) == (Verdict.VIOLATION, 8 * 200)
 
 
 def test_two_days_off_in_the_week_means_no_rest_day_work():
@@ -284,6 +322,21 @@ def test_national_holiday_worked_is_paid_double():
     [f] = found(a, "holiday_pay", Verdict.VIOLATION)
     assert f.params["holiday"] == "孔子誕辰紀念日／教師節"
     assert f.amount == 6 * 200
+
+
+# 最低工資法第14條：自次年一月一日實施。12月31日晚班過了午夜的時數，要用新的每小時最低工資。
+def test_new_minimum_wage_applies_from_midnight_inside_an_overnight_shift():
+    a = run(make([("2026-12-31", "22:00", "06:00")], "2026-12-28", "2027-01-03", wage=196))
+    [f] = found(a, "minimum_wage", Verdict.VIOLATION)
+    assert [d.isoformat() for d in f.dates] == ["2027-01-01"]
+    assert f.amount == 6 * (205 - 196)
+
+
+def test_a_break_in_the_new_year_shift_is_taken_off_the_hours_after_midnight():
+    # 紀錄沒寫休息落在哪個時段，全部算在午夜以後，金額最低
+    a = run(make([("2026-12-31", "22:00", "06:00", 60)], "2026-12-28", "2027-01-03", wage=190))
+    old, new = found(a, "minimum_wage", Verdict.VIOLATION)
+    assert (old.amount, new.amount) == (2 * (196 - 190), 5 * (205 - 190))
 
 
 # 勞動部107年11月8日勞動條3字第1070131460號公告；中選會115年8月20日中選務字第1153150253號公告
@@ -334,15 +387,27 @@ def test_holiday_hours_past_eight_add_overtime_on_top_of_double_pay():
     assert overtime.amount == 2 * 200 * Fraction(1, 3)
 
 
-# 勞動部「加班補休規定」：第9至12小時另再加給2又2/3＝該小時工資1＋第24條第2項的1又2/3
-def test_hourly_rest_day_past_eight_hours_owes_the_ministry_table_and_nothing_more():
-    *weekdays, sat, sun = NEXT_WEEK
-    shifts = [(d, "09:00", "20:00", 60) for d in weekdays] + [(sat, "08:00", "18:00")]
-    a = run(make(shifts, NEXT_WEEK[0], sun))
-    assert found(a, "rest_day_pay", Verdict.NEEDS_HUMAN) == []
+# 臺中市政府勞工局《勞動基準法修正案常見問答集》114年11月13日版，時薪 198 元、第 6 天是休息日的例題，
+# 以及勞動部加班費試算「時薪制」（https://calcr2.mol.gov.tw/Daily）：休息日當天的工資就是 4/3、5/3、8/3 倍，
+# 不是照付時薪以外再加這麼多。雇主已照時薪付的那 1 倍要扣掉。
+@pytest.mark.parametrize("end, hours, days_pay", [("10:00", 1, 264), ("15:00", 6, 1848), ("19:00", 10, 3564)])
+def test_hourly_rest_day_owes_the_official_days_pay_less_the_hourly_wage_already_paid(end, hours, days_pay):
+    *weekdays, sat, sun = (f"2026-11-{d:02d}" for d in range(9, 16))
+    shifts = [(d, "08:00", "20:00", 60) for d in weekdays] + [(sat, "09:00", end)]
+    a = run(make(shifts, weekdays[0], sun, wage=198))
     [rest] = found(a, "rest_day_pay", Verdict.VIOLATION)
-    assert 10 * 200 + rest.amount == 2 * 200 * Fraction(7, 3) + 8 * 200 * Fraction(8, 3)
+    assert rest.dates[0].isoformat() == sat
+    assert rest.amount == days_pay - hours * 198
     assert a.claim.possible_extra == 0
+
+
+# 同一份問答集：早餐店時薪 198 元、每週 6 天、每天 3 小時，第 6 天「當日應給付之工資為 858 元」
+def test_hourly_worker_paid_the_right_rest_day_wage_is_owed_nothing():
+    days = [f"2026-11-{d:02d}" for d in range(9, 15)]
+    data = make([(d, "06:00", "09:00") for d in days], days[0], "2026-11-15", wage=198, payslip=5 * 3 * 198 + 858)
+    a = run(data)
+    assert a.claim.shortfall == 0
+    assert found(a, "rest_day_pay", Verdict.VIOLATION) == []
 
 
 def test_monthly_rest_day_hours_past_eight_add_the_hours_own_wage():
@@ -359,6 +424,21 @@ def test_worked_regular_leave_pay_needs_a_human():
     [pay] = found(a, "regular_leave", Verdict.NEEDS_HUMAN)
     assert pay.variant == "worked_pay" and pay.amount == 4 * 200
     assert a.claim.possible_extra == 4 * 200
+
+
+# 勞動2字第1010090930號函：例假「工作時間超過 8 小時部分…仍應依同法第 24 條第 1 款及第 2 款規定計給延時工資」。
+# 那天不是例假的話，超過 8 小時也是加班，所以兩種情形都欠這筆錢。
+@pytest.mark.parametrize("pay, per_day", [
+    ({"wage": 200}, 2 * 200 * Fraction(1, 3)),
+    ({"pay_basis": "monthly", "agreed_wage": 36000}, 2 * 150 * Fraction(4, 3)),
+])
+def test_hours_past_eight_on_a_worked_regular_leave_day_are_still_overtime(pay, per_day):
+    shifts = [(d, "08:00", "19:00", 60) for d in NEXT_WEEK]
+    a = run(make(shifts, "2026-10-01", "2026-10-31", **pay))
+    overtime = found(a, "overtime_pay", Verdict.VIOLATION)
+    [leave] = found(a, "regular_leave", Verdict.NEEDS_HUMAN)
+    assert leave.dates[0] in [f.dates[0] for f in overtime]
+    assert sum(f.amount for f in overtime) == 6 * per_day
 
 
 # 勞動基準法第35條：繼續工作四小時，至少應有三十分鐘之休息
@@ -467,9 +547,9 @@ def test_voting_day_off_asks_about_the_vote_and_the_schedule():
 
 # 施行細則第22-3條：7日週期依曆計算，起訖由勞雇約定
 def test_unknown_cycle_start_that_finds_no_rest_day_work_somewhere_says_so():
-    shifts = [(f"2026-10-{d:02d}", "09:00", "13:00") for d in range(5, 11)]
-    known = run(make(shifts, "2026-10-05", "2026-10-18", week_starts_on="monday"))
-    unknown = run(make(shifts, "2026-10-05", "2026-10-18", week_starts_on="unknown"))
+    shifts = [(f"2026-10-{d:02d}", "09:00", "13:00") for d in range(12, 18)]
+    known = run(make(shifts, "2026-10-12", "2026-10-24", week_starts_on="monday"))
+    unknown = run(make(shifts, "2026-10-12", "2026-10-24", week_starts_on="unknown"))
     assert len(found(known, "rest_day_pay", Verdict.VIOLATION)) == 1
     assert found(unknown, "rest_day_pay", Verdict.VIOLATION) == []
     assert [f.variant for f in found(unknown, "rest_day_pay", Verdict.NOTE)] == ["week_start_varies"]
@@ -482,7 +562,8 @@ def test_unknown_cycle_start_owes_the_least_of_the_seven_starts():
     unknown = run(make(shifts, "2026-10-05", "2026-10-18", week_starts_on="unknown"))
     assert len(found(known, "rest_day_pay", Verdict.VIOLATION)) == 2
     [f] = found(unknown, "rest_day_pay", Verdict.VIOLATION)
-    assert f.variant == "inferred_assumed" and f.amount == 2 * 200 * Fraction(4, 3) + 2 * 200 * Fraction(5, 3)
+    assert f.variant == "inferred_assumed"
+    assert f.amount == 200 * (2 * Fraction(4, 3) + 2 * Fraction(5, 3)) - 4 * 200
     # 星期一、二起算各有 2 個休息日出勤；星期三是第一個只有 1 個的起算日
     [item] = [i for i in report.render(unknown)["violations"] if i["rule_id"] == "rest_day_pay"]
     assert "星期三" in item["explanation"]
@@ -504,12 +585,13 @@ def test_worked_regular_leave_explains_article_40_apart_from_the_ruling():
 
 
 # 勞動部加班費試算系統（https://calcr2.mol.gov.tw/Index）頁面例題：月薪30,000元，平日加班3小時、
-# 休息日加班6小時、國定假日出勤8小時，加給工資 2,708.33 元
+# 休息日加班6小時、國定假日出勤8小時，加給工資 2,708.33 元。
+# 國慶日那週休了 2 天，休息日出勤排在下一週，所以兩天不會混在一起。
 def test_premiums_match_the_ministry_calculator_worked_example():
-    week = [("2026-10-05", "08:00", "20:00", 60), ("2026-10-06", "09:00", "18:00", 60),
-            ("2026-10-07", "09:00", "18:00", 60), ("2026-10-08", "09:00", "18:00", 60),
-            ("2026-10-09", "09:00", "15:00"), ("2026-10-10", "09:00", "18:00", 60)]
-    a = run(make(week, "2026-10-01", "2026-10-31", pay_basis="monthly", agreed_wage=30000))
+    *weekdays, sat, _ = NEXT_WEEK
+    shifts = [("2026-10-05", "08:00", "20:00", 60), ("2026-10-10", "09:00", "18:00", 60),
+              *((d, "09:00", "18:00", 60) for d in weekdays), (sat, "09:00", "15:00")]
+    a = run(make(shifts, "2026-10-01", "2026-10-31", pay_basis="monthly", agreed_wage=30000))
     premiums = [f for rule in ("overtime_pay", "rest_day_pay", "holiday_pay") for f in found(a, rule, Verdict.VIOLATION)]
     assert [f.rule_id for f in premiums] == ["overtime_pay", "rest_day_pay", "holiday_pay"]
     total = sum((f.amount for f in premiums), Fraction(0))

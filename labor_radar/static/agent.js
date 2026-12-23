@@ -300,6 +300,15 @@ function describeFailure(body, status) {
   return tr("agent.error", { message: typeof detail === "string" ? detail : JSON.stringify(detail) });
 }
 
+// The model broke down and the page has nothing better to show than a retry. It has when this turn brought the
+// report, or when the model had dealt with the message already and the phase has a card of its own.
+function unanswered(body) {
+  if (!body.trace.some((e) => e.kind === "llm_error" || e.kind === "limit")) return false;
+  const newReport = body.report_view && !agent.reportTurn;
+  const dealtWith = body.trace.some((e) => e.kind === "tool" && e.ok && e.tool !== "read_document");
+  return !newReport && !(dealtWith && ["clarify", "confirm"].includes(body.phase));
+}
+
 // A turn the worker typed, tapped or confirmed. Only a typed turn carries the selected file. A reply that
 // arrives after 重新開始 belongs to the old conversation, so the epoch check drops it.
 async function sendTurn(shown, input, file = null) {
@@ -321,8 +330,7 @@ async function sendTurn(shown, input, file = null) {
     if (!response.ok) throw new Error(describeFailure(body, response.status));
     agent.case = body.case;
     agent.last = body;
-    agent.turns.push({ message: shown, trace: body.trace, photo, file,
-      failed: "message" in input && !body.report_view && body.trace.some((e) => e.kind === "llm_error") });
+    agent.turns.push({ message: shown, trace: body.trace, photo, file, failed: "message" in input && unanswered(body) });
     if (!body.report_view) agent.reportTurn = 0;
     else if (!agent.reportTurn) agent.reportTurn = agent.turns.length;
     return true;
