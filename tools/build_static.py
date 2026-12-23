@@ -105,7 +105,7 @@ def zip_engine(target: Path) -> None:
 def same_answers_as_the_server(engine: Path, records: list[dict]) -> None:
     client = TestClient(web.app)
     expected = [client.post("/api/check", json=r).json() for r in records]
-    run = subprocess.run([sys.executable, "-I", "-c", SELF_CHECK, str(engine), str(BROWSER / "engine_entry.py")],
+    run = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", SELF_CHECK, str(engine), str(BROWSER / "engine_entry.py")],
                          input=json.dumps(records), capture_output=True, text=True, encoding="utf-8", check=True)
     got = [json.loads(line)["body"] for line in run.stdout.splitlines()]
     if got != expected:
