@@ -99,7 +99,7 @@ def test_monthly_part_timer_at_the_prorated_floor_is_lawful():
 
 
 def test_monthly_part_timer_premiums_use_the_wage_over_agreed_hours():
-    shifts = [("2026-10-05", "08:00", "19:00", 60), ("2026-10-10", "09:00", "13:00")] + PART_TIME_OCTOBER[3:]
+    shifts = [("2026-10-05", "08:00", "19:00", 60), ("2026-10-10", "09:00", "13:00")] + PART_TIME_OCTOBER[4:]
     a = run(make(shifts, "2026-10-01", "2026-10-31", pay_basis="monthly", agreed_wage=20000,
                  agreed_monthly_hours=88))
     [overtime] = found(a, "overtime_pay", Verdict.VIOLATION)
@@ -547,9 +547,9 @@ def test_voting_day_off_asks_about_the_vote_and_the_schedule():
 
 # 施行細則第22-3條：7日週期依曆計算，起訖由勞雇約定
 def test_unknown_cycle_start_that_finds_no_rest_day_work_somewhere_says_so():
-    shifts = [(f"2026-10-{d:02d}", "09:00", "13:00") for d in range(5, 11)]
-    known = run(make(shifts, "2026-10-05", "2026-10-18", week_starts_on="monday"))
-    unknown = run(make(shifts, "2026-10-05", "2026-10-18", week_starts_on="unknown"))
+    shifts = [(f"2026-10-{d:02d}", "09:00", "13:00") for d in range(12, 18)]
+    known = run(make(shifts, "2026-10-12", "2026-10-24", week_starts_on="monday"))
+    unknown = run(make(shifts, "2026-10-12", "2026-10-24", week_starts_on="unknown"))
     assert len(found(known, "rest_day_pay", Verdict.VIOLATION)) == 1
     assert found(unknown, "rest_day_pay", Verdict.VIOLATION) == []
     assert [f.variant for f in found(unknown, "rest_day_pay", Verdict.NOTE)] == ["week_start_varies"]

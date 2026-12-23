@@ -35,6 +35,7 @@ STORY = {
     ("rest_day_pay", "inferred"): "{date} 所在之週休息不足 2 日，{date} 出勤 {hours} 小時應屬休息日工作，請求依第 24 條第 2 項給付休息日工資。",
     ("rest_day_pay", "inferred_assumed"): "以{weekday}為 7 日週期起日計算，{date} 所在之週休息不足 2 日，{date} 出勤 {hours} 小時應屬休息日工作，請求依第 24 條第 2 項給付休息日工資。",
     ("holiday_pay", "worked"): "{date}（{holiday}）出勤 {hours} 小時，請求依第 39 條加倍發給工資。",
+    ("holiday_pay", "worked_short_week"): "{date}（{holiday}）出勤 {hours} 小時，該週休息不足 2 日。當日如為原定上班日，應依第 39 條加倍發給工資；如為休息日或例假，應另予補假（施行細則第 23-1 條）。",
 }
 
 

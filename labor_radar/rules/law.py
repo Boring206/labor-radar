@@ -60,6 +60,7 @@ RULES_17 = Citation("勞動基準法施行細則", "17")
 RULES_20_1 = Citation("勞動基準法施行細則", "20-1")
 RULES_22 = Citation("勞動基準法施行細則", "22", "第1項")
 RULES_22_3 = Citation("勞動基準法施行細則", "22-3")
+RULES_23_1 = Citation("勞動基準法施行細則", "23-1")
 MWA_5 = Citation("最低工資法", "5")
 MWA_13 = Citation("最低工資法", "13")
 MWA_15 = Citation("最低工資法", "15")
@@ -74,7 +75,7 @@ DELIVERY_1 = Citation("外送員權益保障及外送平臺管理法", "1")
 
 ALL = (
     LSA_21, LSA_23, LSA_24_1, LSA_24_2, LSA_30_1, LSA_30_6, LSA_32_2, LSA_34_2, LSA_35, LSA_36_1, LSA_36_3,
-    LSA_37_1, LSA_39, LSA_40, LSA_84_1, RULES_17, RULES_20_1, RULES_22, RULES_22_3, MWA_5, MWA_13, MWA_15, MWA_18,
+    LSA_37_1, LSA_39, LSA_40, LSA_84_1, RULES_17, RULES_20_1, RULES_22, RULES_22_3, RULES_23_1, MWA_5, MWA_13, MWA_15, MWA_18,
     HOLIDAYS_4, HOLIDAYS_6, LDA_9, LDA_10, LDA_11, PDPA_8, DELIVERY_1,
 )
 
