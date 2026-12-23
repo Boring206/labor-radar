@@ -262,6 +262,27 @@ def test_a_model_that_fails_leaves_a_usable_conversation():
     assert result.report_view["violations"]
 
 
+def _down(request):
+    raise LLMError("Gemini returned HTTP 503")
+
+
+def test_a_fact_stored_before_the_model_failed_is_kept():
+    result = run_turn(Case(), OPENING, ScriptedLLM([opening_facts(), _down]), "zh-TW")
+    assert result.case.draft["employment"]["agreed_wage"] == 185 and len(result.case.draft["shifts"]) == 2
+    assert result.phase is Phase.CLARIFY
+    assert [e["kind"] for e in result.trace] == ["tool", "llm_error"]
+
+
+def test_a_change_stored_before_the_model_failed_takes_the_old_report_down():
+    reported = run_turn(confirmed_case(), "結果", ScriptedLLM([Step.calling(("run_check", {})), Step.saying("好了。")]), "zh-TW")
+    old_shortfall = reported.report_view["claim"]["shortfall"]
+    changed = run_turn(reported.case, "時薪改成200", ScriptedLLM(
+        [set_facts(fact("employment.agreed_wage", 200, "時薪改成200")), _down]), "zh-TW")
+    assert changed.case.draft["employment"]["agreed_wage"] == 200
+    assert changed.phase is Phase.CONFIRM and changed.report_view is None
+    assert f"{int(old_shortfall):,}" not in changed.reply
+
+
 def test_a_model_that_never_stops_calling_tools_is_cut_off():
     llm = ScriptedLLM([Step.calling(("next_questions", {}))] * (MAX_STEPS + 2))
     result = run_turn(Case(), "hi", llm, "zh-TW")
