@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
 from fractions import Fraction
+from functools import cached_property
 
 from labor_radar.model import NTD, Hours, PayBasis, Shift, WorkRecord
 from labor_radar.rules import holidays, minimum_wage
@@ -40,7 +41,7 @@ class Day:
     holiday: Holiday | None
     minimum: MinimumWage | None
 
-    @property
+    @cached_property
     def hours(self) -> Hours:
         return Hours(sum((s.hours for s in self.shifts), Fraction(0)))
 
@@ -63,8 +64,12 @@ class Ledger:
     def employment(self):
         return self.record.employment
 
-    def worked_days(self) -> tuple[Day, ...]:
+    @cached_property
+    def _worked(self) -> tuple[Day, ...]:
         return tuple(d for d in self.days if d.worked)
+
+    def worked_days(self) -> tuple[Day, ...]:
+        return self._worked
 
     def part_time_hours(self) -> Hours | None:
         """約定每月正常工作時數 of a monthly-paid worker who agreed to less than full time."""

@@ -49,6 +49,6 @@ def extract(image: bytes, mime_type: str, today: date) -> Draft:
         text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
     except httpx.HTTPStatusError as error:
         raise ExtractionError(f"Gemini returned HTTP {error.response.status_code}") from None
-    except (httpx.HTTPError, KeyError, IndexError) as error:
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
         raise ExtractionError(f"Gemini call failed: {type(error).__name__}") from None
     return parse_draft(text, today)
