@@ -188,8 +188,7 @@ https://ai.google.dev/gemini-api/terms （轉址到 https://aistudio.google.com/
 
 ## 勞資爭議調解申請書
 
-高雄市政府勞工局「勞資爭議調解申請書」（115.5.13 新版），表單下載頁 https://labor.kcg.gov.tw/cp.aspx?n=29690B60441433D1&s=1301B51BB7C67579
-https://orgws.kcg.gov.tw/001/KcgOrgUploadFiles/420/RelFile/74763/62424/624283e0-eff1-4a55-82c0-9f33d1499e24.pdf
+高雄市政府勞工局「勞資爭議調解申請書」（115.10.29 新版，2026-12-23 查），表單下載頁 https://labor.kcg.gov.tw/cp.aspx?n=29690B60441433D1&s=1301B51BB7C67579
 
 > 五、調解完全免費，倘遇有收費情形，請向主管機關檢舉。
 > 備註：一、依據勞資爭議處理法第 10 條規定，申請人、對造人及代理人、請求調解事項應填寫清楚。
