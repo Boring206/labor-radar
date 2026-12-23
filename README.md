@@ -8,12 +8,12 @@
 
 ## 不用安裝，先看這幾樣
 
-- 線上試用版：<https://boring206-labor-radar.static.hf.space/>。手機和電腦都能開，規則引擎在瀏覽器裡跑，班表和薪資不會上傳。網址後面加 `?sample=new-year` 直接看跨年範例。
+- 線上試用版：<https://boring206-labor-radar.static.hf.space/>。手機和電腦都能開，規則引擎在瀏覽器裡跑，班表和薪資不會上傳。這一版沒有 AI 助理，也不能直接上傳照片，照片請傳到下面的 LINE 官方帳號。網址後面加 `?sample=new-year` 直接看跨年範例。如果打不開，可能是網路業者的 DNS 擋了這個網域（2026-12-23 用中華電信的 DNS 遇過），請換一個網路，或照「自己跑起來」在電腦上開。
 - LINE 官方帳號「勞權雷達」：<https://line.me/R/ti/p/@918lhmqt>。加好友後把班表照片傳過去，機器人讀出班次和時薪，回一個連結；點開就帶入線上試用版的表單，確認後按「開始健檢」。照片交給 Google Gemini 讀出內容，我們不保存照片，Google 會依 Gemini API 條款短期留存紀錄；讀到的內容只放在連結裡。薪資單通常只印總時數，這時機器人會先帶入時薪，再請你補上每次上班的日期和時間。
-- 示範影片（1 分 56 秒，含 AI 助理的實際操作畫面）：https://youtu.be/rxm3ZJ9R2HU
+- 示範影片（1 分 56 秒，含 AI 助理的實際操作畫面）：https://youtu.be/rxm3ZJ9R2HU 。2026 年 11 月錄的，畫面是改版前的樣子；現在的畫面看下面兩張圖。
 - 下面這張圖：在表單模式按「載入範例」、再按「開始健檢」後的報告畫面。不需要任何金鑰。
 - 完整報告，含證據清單和勞資爭議調解申請書草稿：[`samples/lin_xiaomei.output.md`](samples/lin_xiaomei.output.md)
-- AI 助理在 2026 年 11 月用當時的 Gemini 2.5 Flash 實際跑一遍的對話紀錄，每一步呼叫了哪個工具都記下來（現在用 `gemini-3.5-flash-lite`，並改成一次問一題）：[`samples/agent_demo.transcript.md`](samples/agent_demo.transcript.md)
+- AI 助理用 `gemini-3.5-flash-lite` 實際跑一遍的對話紀錄（2026-12-23），每一步呼叫了哪個工具都記下來：[`samples/agent_demo.transcript.md`](samples/agent_demo.transcript.md)
 - Gemini 讀班表照片：原始照片 [`samples/schedule_lin_xiaomei.jpg`](samples/schedule_lin_xiaomei.jpg)，讀出的資料 [`samples/schedule_lin_xiaomei.extracted.json`](samples/schedule_lin_xiaomei.extracted.json)
 
 ![健檢報告：找到 3 項可能違法、1 項需要專人判斷，估計雇主少給 1,856 元，金額附算式，每項附法條連結](samples/form_report.png)
@@ -85,6 +85,7 @@ flowchart LR
 - 1955 專線、22 個縣市勞工局和法律扶助基金會的轉介資訊，每個電話和網址都附官方來源
 - 越南文、印尼文、泰文介面（機器翻譯草稿，畫面上會標示）
 - 結果頁可以用 LINE 分享給朋友；分享出去的只有網址，不含班表
+- 表單漏填或填錯時，直接說是哪一筆、哪一格，點一下就跳過去；斷線時資料留著，可以再按一次；換語言時結果跟著換
 - 匿名試用統計：只記健檢次數和「看得懂嗎」的回饋選項次數，不存班表、姓名或金額
 
 ## 自己跑起來
@@ -101,11 +102,11 @@ Windows 的 PowerShell、Linux 和 WSL 都用同一組指令，在 Windows 11 �
 瀏覽器開 <http://127.0.0.1:8730>，按「載入範例（虛構的林小美）」，再按「開始健檢」。接著可以看這幾處：
 
 1. 最上面的「估計雇主少給你 1,856 元」，以及每一項的算式。
-2. 點任一個法條連結，會開到全國法規資料庫的條文原文。
+2. 說明文字裡的條號是連結，會開到全國法規資料庫；每一項最下面的法條標籤點開，就是條文原文。
 3. 往下捲是「要準備的證據」「勞資爭議調解申請書草稿」和「可以找誰幫忙」，草稿可以下載。
 4. 右上角「語言」換成 Tiếng Việt，同一份報告變成越南文，畫面會標示這是機器翻譯草稿。
 
-沒有 Gemini 金鑰時，表單模式的健檢照常可用。要讀照片或用 AI 助理，先設定環境變數 `GEMINI_API_KEY` 再啟動。照片和對話會傳給 Google Gemini 處理，示範時請用虛構資料。
+沒有 Gemini 金鑰時，表單模式的健檢照常可用，AI 助理和讀照片會關閉。要用的話，先設定環境變數 `GEMINI_API_KEY` 再啟動。照片和對話會傳給 Google Gemini 處理，示範時請用虛構資料。
 
 要做成不需要伺服器的線上試用版，或部署 LINE 官方帳號機器人，步驟在 [README_dev.md](README_dev.md)。
 
@@ -121,7 +122,7 @@ uv run python -m labor_radar samples/lin_xiaomei.json
 uv run pytest -q
 ```
 
-共 709 個測試，輸出紀錄在 [`samples/pytest_output.txt`](samples/pytest_output.txt)。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。
+共 720 個測試，輸出紀錄在 [`samples/pytest_output.txt`](samples/pytest_output.txt)。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。另外有一套只照法條寫的獨立算法，拿隨機班表和規則引擎互相比對。`tests/test_docs.py` 會拿這份說明和程式對照，對不上就失敗。
 
 ## 企劃書寫的功能，在程式哪裡
 
@@ -151,6 +152,10 @@ uv run pytest -q
 | 不需要伺服器的線上試用版 | `tools/build_static.py`、`tools/static/` |
 | LINE 官方帳號拍照健檢 | `tools/build_line_bot.py`、`tools/line/line_bot.template.gs` |
 | 匿名試用統計 | `labor_radar/stats.py`、`tools/static/stats.gs` |
-| 對建好的網站做瀏覽器檢查 | `tools/check_layout.py`、`check_share.py`、`check_static_stats.py`、`check_law_links.py`、`check_line_link.py` |
+| 說明裡的條號連到法規資料庫、法條標籤點開看原文 | `labor_radar/static/app.js`、`labor_radar/rules/law.py` |
+| 表單漏填、填錯和斷線的提醒 | `labor_radar/static/app.js` |
+| 用第二套獨立算法核對金額 | `tools/oracle.py`、`tools/oracle_diff.py` |
+| 對建好的網站做瀏覽器檢查 | `tools/check_*.py`，各自檢查什麼見 [README_dev.md](README_dev.md) |
+| 說明文件和程式對照 | `tests/test_docs.py` |
 
 各模組的細節、每年要更新的資料、新增規則的步驟，見 [README_dev.md](README_dev.md)。

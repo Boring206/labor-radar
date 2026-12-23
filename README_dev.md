@@ -21,6 +21,8 @@ uv run uvicorn labor_radar.web:app --port 8730
 
 照片會傳到 Google 的 Gemini API。依 Gemini API 條款，免費額度送出的內容可能被拿去改進產品、由人工審閱，所以只用虛構照片示範；處理真實勞工的照片前，要改用付費額度（出處見 `labor_radar/rules/sources.md`「Gemini API 的資料使用」）。
 
+設定 `LABOR_RADAR_LINE_OA=<LINE 官方帳號網址>` 時，頁面會顯示加入官方帳號的按鈕；沒設定就不顯示。
+
 示範照片是 `samples/schedule_lin_xiaomei.jpg`。要換模型，加上 `GEMINI_MODEL=<模型名稱>`，預設是 `gemini-3.5-flash-lite`（2026-12-01 起 Google 把 `gemini-2.5-flash` 自動導向這個模型，所以直接寫實際回答的模型）。
 
 ## 匿名試用統計
@@ -30,10 +32,18 @@ uv run uvicorn labor_radar.web:app --port 8730
 ## 線上試用版（靜態網站）
 
 ```bash
-uv run python tools/build_static.py <輸出資料夾> [--stats-url <Apps Script 網址>] [--line-oa <LINE 官方帳號網址>]
+uv run python tools/build_static.py <輸出資料夾> [--base <檔案所在的網址>] [--stats-url <Apps Script 網址>] [--line-oa <LINE 官方帳號網址>]
 ```
 
-產生不需要伺服器的網站：規則引擎在瀏覽器的 Web Worker 裡用 Pyodide 執行，班表和薪資不會離開使用者的裝置。照片讀取和 AI 助理在這個版本關閉；匿名試用統計預設關閉，傳入 `--stats-url` 時開啟（只送事件計數，班表和薪資仍不離開裝置）。`--line-oa` 會將 LINE 官方帳號網址寫入 `meta.json`（沒傳則為 `null`）。建置前，腳本會在不能載入 fastapi 和 httpx 的乾淨直譯器裡，用打包後的引擎跑兩個範例，答案和伺服器不同就停止。目前放在 Hugging Face 靜態 Space `Boring206/labor-radar`。
+產生不需要伺服器的網站：規則引擎在瀏覽器的 Web Worker 裡用 Pyodide 執行，班表和薪資不會離開使用者的裝置。照片讀取和 AI 助理在這個版本關閉；匿名試用統計預設關閉，傳入 `--stats-url` 時開啟（只送事件計數，班表和薪資仍不離開裝置）。`--line-oa` 會將 LINE 官方帳號網址寫入 `meta.json`（沒傳則為 `null`），上傳照片的區塊也會改成教使用者把照片傳到官方帳號。`--base` 只改 `index.html` 裡樣式和程式的位址：不傳時從網站根目錄載入，放在子路徑（例如 GitHub Pages）時傳 `.`，檔案放在 CDN 時傳那個網址。建置前，腳本會在不能載入 fastapi 和 httpx 的乾淨直譯器裡，用打包後的引擎跑兩個範例，答案和伺服器不同就停止。輸出資料夾會先整個清空，所以不要直接指到有其他檔案的地方。
+
+目前的線上試用版：建好的檔案放在這個 repo 的 `site` 分支，由 jsDelivr 提供；Hugging Face 靜態 Space `Boring206/labor-radar` 只放一個 `index.html`。`site` 分支的 `BUILD.txt` 記著它是從哪個提交建的。更新步驟：
+
+1. 建到別的資料夾，複製進 `site` 分支後提交、推送。
+2. 加上 `--base https://cdn.jsdelivr.net/gh/Boring206/labor-radar@<site 分支的提交>` 再建一次，只把 `index.html` 上傳到 Space。
+3. 用下面第 7 步的檢查程式對線上網址跑一次。
+
+**合併到 `main` 不會更新線上試用版和 LINE 機器人**，兩個都要另外部署。
 
 部署匿名試用統計的 Google Apps Script：
 1. 到 `script.google.com` 建立新專案，貼上 `tools/static/stats.gs` 的內容。
@@ -43,6 +53,18 @@ uv run python tools/build_static.py <輸出資料夾> [--stats-url <Apps Script 
 ## LINE 官方帳號機器人
 
 讓勞工在 LINE 官方帳號直接拍班表、打卡紀錄或薪資單，由 Google Apps Script 轉交 Gemini 辨識後回覆連結，點開就會把辨識結果帶入線上試用版表單（`#line=` 片段）。辨識是 Apps Script 把照片交給 Gemini 完成，解析與計算在瀏覽器進行。本工具不保存照片和讀到的內容，讀到的內容只在回覆的連結裡；Google 會依 Gemini API 條款短期留存紀錄。
+
+| 收到 | 機器人回覆 |
+|---|---|
+| 照片，讀到班次 | 班次筆數、時薪，和帶入表單的連結 |
+| 照片，沒有每天的時間（多半是薪資單） | 先帶入時薪，請勞工補上每次上班的日期和時間 |
+| 照片，讀不出來 | 請重拍，附網頁連結 |
+| Gemini 出錯，或 40 秒內沒有回來 | 說是服務忙線、不是照片的問題，請過幾分鐘再傳。LINE 的回覆代碼約一分鐘就失效，所以不等到底 |
+| 照片，班次多到連結放不下 | 請分成一週或半個月再拍 |
+| 文字，有「隱私」 | 照片交給誰、讀出哪些資料、保存多久 |
+| 其他文字 | 用法說明 |
+| 貼圖、語音、影片、檔案、位置 | 一對一時說明只看得懂照片；群組裡不回 |
+
 
 1. 產生部署用腳本（會自動填入與照片上傳相同的 `PROMPT`、`RESPONSE_SCHEMA`、`DEFAULT_MODEL` 與試用版網址）：
    ```bash
@@ -61,6 +83,7 @@ uv run python tools/build_static.py <輸出資料夾> [--stats-url <Apps Script 
    ```bash
    uv run --with playwright python tools/check_line_link.py --chrome <chromium 路徑> --url <線上試用版網址>
    ```
+8. 機器人改版後，重新產生 `.gs`、貼上存檔，再到「部署 → 管理部署作業 → 編輯」選「建立新版本」，網址不會變。加入好友的歡迎訊息設在 LINE 後台，不在這個 repo，隱私說法改了要一起改。
 
 ## 測試與範例
 
@@ -78,6 +101,7 @@ uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 
 | 檔案 | 負責 |
 |---|---|
+| `labor_radar/__main__.py` | 命令列入口：讀一個 JSON 檔，印出報告 |
 | `labor_radar/model.py` | 一位勞工的資料：班次、工作條件、薪資單 |
 | `labor_radar/intake.py` | 唯一的輸入邊界。表單、JSON 檔或 AI 讀出的資料都在這裡驗證，轉成 `WorkRecord` |
 | `labor_radar/draft.py` | Gemini 轉錄提示詞、JSON Schema 與草稿解析器（不含 HTTP 相依，供伺服器與線上試用版共用） |
@@ -85,20 +109,37 @@ uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 | `labor_radar/rules/law.py` | 法條引用：全國法規資料庫連結、條文原文、版本日期；最低工資的公告來源 |
 | `labor_radar/rules/minimum_wage.py` | 最低工資年度表，含 `pending_approval` 狀態 |
 | `labor_radar/rules/holidays.py` | 國定假日表（紀念日及節日實施條例，實際日期） |
-| `labor_radar/rules/ledger.py` | 日帳：班次歸日、7 日週期（起算日由 engine 指定）、休息日推定、平日每小時工資額 |
+| `labor_radar/rules/ledger.py` | 日帳：前後相接的兩筆班次併成一個班、班次歸日、7 日週期（起算日由 engine 指定）、休息日推定、平日每小時工資額 |
 | `labor_radar/rules/core.py` | 規則、結果、適用性閘門的資料形狀 |
 | `labor_radar/rules/registry.py` | 規則表：每條規則一個檢查函式和一筆 `Rule` |
-| `labor_radar/rules/sources.md` | 法條原文與行政解釋引文，由 `tools/fetch_sources.py` 產生 |
-| `labor_radar/engine.py` | 跑全部規則、套閘門、和薪資單結算。勞工不知道 7 日週期起算日時，7 種起算日各跑一次，採用金額最低的一種 |
+| `labor_radar/rules/sources.md` | 法條原文與行政解釋引文，由 `tools/fetch_sources.py` 產生，不要直接改 |
+| `labor_radar/engine.py` | 跑全部規則、套閘門、和薪資單結算。勞工不知道 7 日週期起算日時，7 種起算日各跑一次，採用金額最低的一種。薪資單付得比應領多時，先抵掉多出的部分，才算「可能短少」 |
+| `labor_radar/fmt.py` | 金額、日期、時數的寫法 |
 | `labor_radar/report.py`、`paperwork.py`、`referrals.py` | 輸出：說明、算式、證據清單、調解申請書草稿、轉介 |
 | `labor_radar/i18n/*.json` | 介面字串。`zh-TW` 是基準，`vi`、`id`、`th` 是機器翻譯草稿 |
 | `labor_radar/web.py`、`static/` | FastAPI 與前端 |
 | `labor_radar/agent/`、`static/agent.js` | AI 助理（代理人），見下方「AI 助理」 |
 | `labor_radar/stats.py` | 匿名試用統計，見上方「匿名試用統計」 |
 | `labor_radar/data/local_offices.json` | 22 縣市勞工局的電話與網址，每列附官方來源 |
-| `tools/build_static.py`、`tools/static/` | 線上試用版的建置腳本、Web Worker 與統計用 Apps Script |
-| `tools/build_line_bot.py`、`tools/line/` | 產生 LINE 官方帳號機器人的 Apps Script |
-| `tools/check_*.py` | 用瀏覽器檢查建好的網站：版面、分享、統計、法條連結、LINE 連結、表單填錯與斷線 |
+| `tools/build_static.py` | 線上試用版的建置腳本 |
+| `tools/static/` | 線上試用版專用：`browser-api.js` 在瀏覽器裡回答 `/api/*`，`engine-worker.js` 在 Web Worker 裡載入 Pyodide，`engine_entry.py` 呼叫引擎，`stats.gs` 是統計用 Apps Script |
+| `tools/build_line_bot.py`、`tools/line/line_bot.template.gs` | 產生 LINE 官方帳號機器人的 Apps Script |
+| `tools/fetch_sources.py`、`tools/sources_extra.md` | 產生 `sources.md`：法條從全國法規資料庫抓，行政解釋、表單出處和引擎的計算慣例寫在 `sources_extra.md` |
+| `tools/oracle.py`、`tools/oracle_diff.py` | 第二套獨立算法和比對，見「用第二套算法核對」 |
+| `tools/agent_smoke.py`、`tools/agent_ui_shot.py` | 用真的 Gemini 跑 AI 助理，產生對話紀錄和截圖 |
+| `tools/form_report_shot.py` | 重拍 README 的報告截圖，不用金鑰 |
+| `tools/make_demo_schedule.py` | 畫示範用的虛構班表照片，字型用 `DEMO_FONT` 指定 |
+
+瀏覽器檢查。都要加 `--chrome <chromium 路徑>`，用 `uv run --with playwright python tools/<檔名>` 執行：
+
+| 檔案 | 檢查什麼 | 要先啟動網頁嗎 |
+|---|---|---|
+| `check_form_flow.py` | 表單填錯、漏填、連按和斷線 | 要，預設連 8742 |
+| `check_layout.py` | 頁首、公告列、分頁和內容左右對齊，含 AI 助理分頁，所以啟動時要有金鑰 | 要，預設連 8741 |
+| `check_law_links.py` | 說明裡每個條號都有連結，法條標籤點開有原文 | 不用 |
+| `check_share.py` | LINE 分享鈕、官方帳號按鈕、`?sample=` 連結 | 不用 |
+| `check_line_link.py` | LINE 機器人的連結能帶入表單；加 `--url` 可檢查線上版 | 不用 |
+| `check_static_stats.py` | 線上試用版只送計數，不送其他東西 | 不用 |
 
 ## 每年要更新的資料
 
@@ -108,13 +149,32 @@ uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 
 ## 新增一條規則
 
-1. 在 `rules/law.py` 加上引用。執行 `tools/fetch_sources.py`，讓原文進到 `sources.md`。
+1. 在 `rules/law.py` 加上引用。執行 `uv run python tools/fetch_sources.py`，讓原文進到 `sources.md`。條文沒寫明、由程式決定的算法，寫進 `tools/sources_extra.md` 的「引擎的計算慣例」。
 2. 在 `rules/registry.py` 寫檢查函式，回傳 `Finding`；有金額的寫成 `Calc`，算式會原樣顯示給使用者。
 3. 在 `RULES` 加一筆 `Rule`：引用、生效日、適用性閘門、證據項目、是否涉及金額。
-4. 在 `i18n/zh-TW.json` 加 `rule.<id>.title` 和每個 `rule.<id>.<variant>` 說明。
-5. 在 `tests/test_rules.py` 寫行為測試，預期金額要從條文手算，不能從程式跑出來再抄。
+4. 在 `i18n/zh-TW.json` 加 `rule.<id>.title` 和每個 `rule.<id>.<variant>` 說明，其他三種語言一起補；沒補的會顯示中文。
+5. 在 `paperwork.py` 的 `STORY` 加上寫進調解申請書的句子。
+6. 在 `tests/test_rules.py` 寫行為測試，預期金額要從條文手算，不能從程式跑出來再抄。
+7. 在 `tools/oracle.py` 照條文另外寫一次，跑 `tools/oracle_diff.py`。
+8. 更新 README 的「檢查的 11 項規定」表。
 
 `tests/test_engine.py` 會檢查每條規則都有標題、每個引用的法條都在 `sources.md` 裡有原文。
+
+## 改功能時，文件一起改
+
+程式和文件放在同一個 PR。`tests/test_docs.py` 會檢查左邊標「測試會擋」的項目；其他的要自己看。
+
+| 改了什麼 | 要一起更新 | 誰檢查 |
+|---|---|---|
+| 規則、引用的條文 | README 的規定表、`tools/sources_extra.md`、`sources.md` | 規定表：測試會擋 |
+| 金額或報告文字 | `samples/*.output.*` 重新產生；README 的範例金額 | 測試會擋 |
+| 測試數 | README 的測試數、`samples/pytest_output.txt` | 測試會擋 |
+| 新增或刪除程式檔、環境變數、建置參數 | 這份文件的「程式結構」和對應段落 | 測試會擋 |
+| AI 助理的工具、階段、禁用語、模型 | 這份文件的「AI 助理」 | 表格、禁用語、模型名稱：測試會擋 |
+| 報告畫面 | `tools/form_report_shot.py` 重拍 | 自己看 |
+| AI 助理的畫面或對話 | `tools/agent_ui_shot.py`、`tools/agent_smoke.py` 重跑 | 自己看 |
+| LINE 機器人的回覆 | 這份文件的回覆表、LINE 後台的歡迎訊息 | 自己看 |
+| 線上試用版 | 重新部署；README 的網址和功能說明 | 自己看 |
 
 ## 憑證問題
 
@@ -126,7 +186,7 @@ uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 
 金鑰只從環境變數 `GEMINI_API_KEY` 讀取，模型由 `GEMINI_MODEL` 指定，預設 `gemini-3.5-flash-lite`。沒有金鑰時 `/api/meta` 的 `agent` 為 `false`，`/api/agent/turn` 回 503，AI 助理分頁無法使用，表單模式不受影響。
 
-實機驗證用兩支腳本，都需要金鑰，會花幾十次 Gemini 呼叫：
+實機驗證用兩支腳本，都需要金鑰，合計大約 20 次 Gemini 呼叫：
 
 ```bash
 uv run python tools/agent_smoke.py   # 腳本化工人對話，輸出 samples/agent_demo.transcript.md
@@ -184,7 +244,7 @@ AI 不判斷合法與否，也不計算金額。規則引擎判斷，護欄檢�
 
 ### 選題
 
-對每個尚未回答、值為 `unknown` 的題目，把每個選項代進草稿，重跑規則引擎。若各選項的發現集合（規則、判定、變體）或估計金額（短少金額、可能再加的金額）不同，這題就是決定性的。排序依金額差，再依判定改變的規則數。最多回傳 3 題，附「答案不同會改變哪些規則、金額最多差多少」。不影響結果的題目列在 `not_asked`，介面顯示為「不影響結果、所以沒問的題目」。
+對每個尚未回答、值為 `unknown` 的題目，把每個選項代進草稿，重跑規則引擎。若各選項的發現集合（規則、判定、變體）或估計金額（短少金額、可能再加的金額）不同，這題就是決定性的。排序依金額差，再依判定改變的規則數。最多回傳 3 題，畫面一次只問第一題，並說明答案不同會改變哪些規則。「金額最多差多少」只顯示在題目卡上，不送給模型。不影響結果的題目列在 `not_asked`，介面顯示為「不影響結果、所以沒問的題目」。
 
 關係、特別工時、責任制三題各自會讓規則只能回 `needs_human`，單獨代入會互相遮住。所以每題另在「其他未回答的三題都取使其適用的答案」的背景下再測一次。家庭看護或幫傭不列為問題：預設為否，在資料表標示為「假設」，工人的描述指向看護或幫傭時由助理用 `set_facts` 更正。
 
@@ -196,8 +256,8 @@ AI 不判斷合法與否，也不計算金額。規則引擎判斷，護欄檢�
 - 依據：案件資料（姓名、地址、電話、城市這些自由文字除外，照片讀到的名字可能含任何數字）、工人打過的字、報告，以及本回合工具產生的文字（題目資料、法條原文、調解草稿、轉介資料）。法條用中文數字寫，所以 `explain_rule` 另外提供一份換成阿拉伯數字的條文當依據（`三分之一` 是 1/3）。由事實推導的工具文字（題目資料、調解草稿）記著它依據的事實，同一回合裡事實一改就不再算。`next_questions` 的「金額最多差多少」只給介面的題目卡用，不算依據。助理自己先前的回覆不算依據。
 - 免檢的只有行首的清單編號 1 至 5（`1.`、`1)`、`1、`、`(1)`），後面緊接數字時是小數，不算編號。
 - 沒有報告時，回覆裡的金額（數字前後有 元、塊、NT$、NTD、TWD 等）只能來自案件資料或工人打過的字。
-- 沒有報告時，禁用判斷合法性的用語。比對前先做 NFKC、拿掉所有空白與零寬字元、把幾個簡體字轉成繁體，所以 `違　法`、`违法` 也會被攔。清單是 `LEGALITY_TERMS` 這張表，依結論種類分組：判定（違法、非法、不合法、違反、違規、違背、犯法、觸法、不合規、不符合規定）、欠款（少給、少付、少拿、短少、積欠、欠你、欠了你、被欠、欠薪、欠款）、請求（應補、可以請求、有權請求、討回、追討、拿回、要回）、法定義務（依法應、沒有依法、未依法）。「要回」後面接答、覆、應、去、家、頭時不算。確認了資料但還沒跑 `run_check` 時一樣禁用。
-- 不通過時，把問題送回模型請它重寫一次（此時禁止呼叫工具）。給模型的說明會指出是哪個數字或字眼。重寫仍不通過就改用固定文字：`gather` 與 `confirm` 用 i18n 的固定句，`clarify` 用排名第一的題目與選項，`report` 先跑 `run_check`（若還沒跑），再用報告摘要加免責聲明。模型呼叫失敗或步驟數達上限也走固定文字。
+- 沒有報告時，禁用判斷合法性的用語。比對前先做 NFKC、拿掉所有空白與零寬字元、把幾個簡體字轉成繁體，所以 `違　法`、`违法` 也會被攔。清單是 `LEGALITY_TERMS` 這張表，依結論種類分組：判定（違法、非法、不合法、違反、違規、違背、犯法、觸法、不合規、不符合規定、不符規定）、欠款（少給、少付、少拿、短少、積欠、欠你、欠了你、被欠、欠薪、欠款）、請求（應補、可以請求、可請求、有權請求、有權要求、討回、追討、拿回、要回）、法定義務（依法應、沒有依法、未依法）。「要回」後面接答、覆、應、去、家、頭時不算。確認了資料但還沒跑 `run_check` 時一樣禁用。
+- 不通過時，把問題送回模型請它重寫一次（此時禁止呼叫工具）。給模型的說明會指出是哪個數字或字眼。重寫仍不通過就改用固定文字：`gather` 與 `confirm` 用 i18n 的固定句，`clarify` 用排名第一的題目與選項，`report` 先跑 `run_check`（若還沒跑），再用報告摘要加免責聲明。模型呼叫失敗或步驟數達上限也走固定文字；這一輪在那之前存好的事實會留著，不用重說。
 
 給模型看的報告每條規則最多列 3 筆、每筆最多 10 個日期，其餘只在 `not_listed` 記筆數，因為引擎每天一筆，長的紀錄會塞滿每一步的系統提示。介面的完整報告不受影響。
 
