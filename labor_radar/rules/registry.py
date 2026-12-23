@@ -7,7 +7,7 @@ article requires, shown line by line as `Calc`s.
 
 from collections import defaultdict
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from fractions import Fraction
 from itertools import pairwise
 
@@ -53,6 +53,23 @@ def _split(hours: Fraction, tiers) -> Iterator[tuple[int, Fraction, Fraction]]:
         remaining -= take
 
 
+def _hours_by_minimum(ledger: Ledger) -> dict[minimum_wage.MinimumWage | None, dict[date, Fraction]]:
+    """Hours worked under each minimum wage. A new one starts at 00:00 on 1 January (最低工資法 §14), which can fall
+    inside an overnight shift. The record does not say when the break was, so all of it comes off the hours after
+    midnight: that gives the lower amount."""
+    by_row: dict[minimum_wage.MinimumWage | None, dict[date, Fraction]] = defaultdict(lambda: defaultdict(Fraction))
+    for shift in ledger.record.shifts:
+        row, after = minimum_wage.in_force_on(shift.workday), minimum_wage.in_force_on(shift.end.date())
+        late = Fraction(0)
+        if after is not None and after is not row:
+            past_midnight = shift.end - datetime.combine(shift.end.date(), time())
+            late = Fraction(max(0, int(past_midnight.total_seconds()) // 60 - shift.break_minutes), 60)
+        by_row[row][shift.workday] += shift.hours - late
+        if late:
+            by_row[after][shift.end.date()] += late
+    return by_row
+
+
 def check_minimum_wage(ledger: Ledger) -> Iterator[Finding]:
     e = ledger.employment
     worked = ledger.worked_days()
@@ -67,15 +84,13 @@ def check_minimum_wage(ledger: Ledger) -> Iterator[Finding]:
                        "last": fmt.day(minimum_wage.LAST_COVERED_DAY)})
 
     if e.pay_basis is PayBasis.HOURLY:
-        by_row: dict[minimum_wage.MinimumWage, list] = defaultdict(list)
-        for d in worked:
-            if d.minimum is not None and d.minimum.hourly > e.agreed_wage:
-                by_row[d.minimum].append(d)
-        for row, days in by_row.items():
-            total = sum((d.hours for d in days), Fraction(0))
+        for row, hours_on in _hours_by_minimum(ledger).items():
+            if row is None or row.hourly <= e.agreed_wage:
+                continue
+            total = sum(hours_on.values(), Fraction(0))
             gap = row.hourly - e.agreed_wage
             yield Finding(
-                "minimum_wage", Verdict.VIOLATION, "hourly", tuple(d.day for d in days),
+                "minimum_wage", Verdict.VIOLATION, "hourly", tuple(hours_on),
                 {"agreed": fmt.money(e.agreed_wage), "minimum": fmt.money(row.hourly),
                  "since": fmt.day(row.effective_from), "name": row.name},
                 (Calc("calc.minimum_wage.hourly",
@@ -131,7 +146,7 @@ def _monthly_minimum(ledger: Ledger, year: int, month: int) -> Iterator[Finding]
 
 
 def check_regular_hours(ledger: Ledger) -> Iterator[Finding]:
-    long_days = [d for d in ledger.worked_days() if d.kind is DayKind.NORMAL and d.hours > NORMAL_DAY_HOURS]
+    long_days = [d for d in ledger.worked_days() if d.kind is not DayKind.REST_DAY and d.hours > NORMAL_DAY_HOURS]
     if long_days:
         yield Finding(
             "regular_hours", Verdict.NOTE, "over_8", tuple(d.day for d in long_days),
