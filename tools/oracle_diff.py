@@ -23,7 +23,13 @@ from labor_radar.engine import assess  # noqa: E402
 from labor_radar.intake import IntakeError, parse_record  # noqa: E402
 from labor_radar.rules.core import Verdict  # noqa: E402
 
-READINGS: dict[str, str] = {}
+READINGS: dict[str, str] = {
+    "total owed: app less": "wages are paid in whole dollars, so the app does not count a gap under 1 dollar",
+    "30-minute break: law says violated, app asks a human":
+        "some break was recorded, but under 30 minutes; the app asks, since the record may have left a break out",
+    "possible regular leave amount, every day worked over the new year":
+        "nobody can tell which day was the regular leave day; each side names one, at the wage of a different year",
+}
 
 
 def roster(shifts, start, end, *, wage=200, slips=None, **job) -> dict:
@@ -196,9 +202,20 @@ def differences(raw: dict):
     yield from _compare("minimum wage amount", app["amounts"]["minimum_wage"], law.minimum)
     yield from _compare("overtime amount", app["amounts"]["overtime_pay"], law.overtime)
     yield from _compare("rest day amount", app["amounts"]["rest_day_pay"], law.rest)
-    if not facts["holiday_across_midnight"]:
-        yield from _compare("holiday amount", app["amounts"]["holiday_pay"], law.holiday)
-        yield from _compare("total owed", app["shortfall"], oracle.owed(raw, law))
+    yield from _compare("holiday amount", app["amounts"]["holiday_pay"], law.holiday)
+    owed = oracle.owed(raw, law)
+    if app["shortfall"] != owed and not (app["shortfall"] == 0 and owed < 1):
+        yield "total owed: app differs by a dollar or more", f"app {float(app['shortfall']):.2f}, law {float(owed):.2f}"
+    else:
+        yield from _compare("total owed", app["shortfall"], owed)
+    period = raw["period"]
+    if app["possible"]["regular_leave"] != law.leave and period["start"][:4] != period["end"][:4]:
+        yield ("possible regular leave amount, every day worked over the new year",
+               f"app {float(app['possible']['regular_leave']):.2f}, law {float(law.leave):.2f}")
+        app["possible"]["regular_leave"] = law.leave
+    yield from _compare("possible extra", sum(app["possible"].values(), F(0)), law.possible)
+    if facts["holiday_across_midnight"] and Verdict.NEEDS_HUMAN not in app["verdicts"]["holiday_pay"]:
+        yield "overnight shift into or out of a holiday: app says nothing", ""
     yield from _compare("regular leave possible amount", app["possible"]["regular_leave"], law.leave)
     said = app["verdicts"]
     yield from _verdict("12 hours a day", said["daily_hours_cap"], facts["over_12"])

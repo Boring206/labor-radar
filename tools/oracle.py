@@ -89,18 +89,12 @@ class Day:
         return sum((s.hours for s in self.shifts), F(0))
 
     @property
-    def holiday(self) -> bool:
-        return self.date in HOLIDAYS
+    def pattern(self) -> tuple:
+        return tuple((s.start.time(), s.end.time()) for s in self.shifts)
 
     @property
-    def touches_holiday_across_midnight(self) -> bool:
-        """One end of an overnight shift is on a holiday and the other is not the same day. No statute says how to
-        split it; for a voting day the ministry counts 午前零時至午後十二時 (108-03-04 勞動條2字第1080130118號)."""
-        return any(
-            s.end > datetime.combine(s.workday + timedelta(days=1), time())
-            and (self.holiday or s.workday + timedelta(days=1) in HOLIDAYS)
-            for s in self.shifts
-        )
+    def holiday(self) -> bool:
+        return self.date in HOLIDAYS
 
 
 @dataclass(frozen=True)
@@ -113,6 +107,18 @@ class Record:
     week_start: int | None
     days: tuple[Day, ...]
     slips: tuple[tuple[date, date, F], ...]
+
+    @cached_property
+    def split_holidays(self) -> frozenset[date]:
+        """Holidays and voting days that an overnight shift enters or leaves at midnight. No statute says how such a
+        shift is split, so the double pay for these days is left out of the amounts. For a voting day the ministry
+        counts by the clock, 午前零時至午後十二時 (108-03-04 勞動條2字第1080130118號)."""
+        special = HOLIDAYS | VOTING_DAYS
+        return frozenset(
+            day for d in self.days for s in d.shifts
+            if s.end > datetime.combine(s.workday + timedelta(days=1), time())
+            for day in (s.workday, s.workday + timedelta(days=1)) if day in special
+        )
 
     @classmethod
     def from_json(cls, raw: dict) -> "Record":
@@ -221,16 +227,18 @@ def leave_day_extra(record: Record, hours: F) -> F:
 
 @dataclass
 class Opinion:
-    """Amounts are what a flat-paying employer still owes. `rest`, `leave` and `total` are the lowest the law allows
-    when nobody has said which days were the rest day and the regular leave day."""
+    """Amounts are what a flat-paying employer still owes: the lowest that holds whichever days were the rest day and
+    the regular leave day, since the roster does not say."""
 
     minimum: F = F(0)
     overtime: F = F(0)
     rest: F = F(0)
     leave: F = F(0)
     holiday: F = F(0)
+    possible: F = F(0)
+    """Pay for the regular leave day, for a holiday that may have been the rest day, and for a voting day."""
     entitled: F = F(0)
-    """Everything due for the period, base pay included, without the pay for a regular leave day."""
+    """Everything certainly due for the period, base pay included."""
     flat: F = F(0)
     """What the agreed wage alone comes to, minimum wage ignored."""
     by_start: dict[int, tuple[F, F]] = field(default_factory=dict)
@@ -248,36 +256,45 @@ def _split_weeks(record: Record, start: int) -> list[list[Day]]:
     return [list(group) for _, group in groupby(record.days, key=first)]
 
 
-def _day_claim(record: Record, day: Day, role: str | None) -> tuple[F, F]:
-    """(what the day adds to the claim, the pay for a worked regular leave day) in the given role."""
+def _day_claim(record: Record, day: Day, role: str | None, short: bool) -> tuple[F, F]:
+    """(owed for certain on top of the flat pay, owed only if a fact the roster does not show is confirmed).
+
+    A worked holiday in a week with fewer than two days off is the second kind. 施行細則 23-1 I: 休假遇本法第三十六條所定
+    例假及休息日者，應予補假. 常見問答 7239: 補假當天性質即為國定假日. So if it was the rest day, the day is paid as a rest
+    day and the holiday moves; only if it was a normal workday is it paid double.
+    """
     rate = hourly_rate(record, day.date)
-    if role == "leave":
-        return overtime_extra(record, day.hours) * rate, leave_day_extra(record, day.hours) * rate
-    if role == "rest":
-        return rest_day_extra(record, day.hours) * rate, F(0)
-    return (holiday_extra if day.holiday else overtime_extra)(record, day.hours) * rate, F(0)
+    base = rest_day_extra if role == "rest" else overtime_extra
+    double = leave_day_extra(record, day.hours) if role == "leave" else F(0)
+    if day.date in record.split_holidays:
+        return base(record, day.hours) * rate, double * rate
+    if day.holiday:
+        extra = holiday_extra(record, min(day.hours, F(8)))
+        return (base(record, day.hours) + (F(0) if short else extra)) * rate, (double + (extra if short else F(0))) * rate
+    if day.date in VOTING_DAYS and role is None:
+        # 勞動條2字第1080130118號: 應加給該工作時間之工資 ... 逾「原約定之正常工作時段」之部分，應依第 24 條第 1 項計給.
+        return base(record, day.hours) * rate, min(day.hours, F(8)) * rate
+    return base(record, day.hours) * rate, double * rate
 
 
-def _cheapest_roles(record: Record, week: list[Day]) -> dict[date, str]:
+def _roles(record: Record, week: list[Day]) -> dict[date, str]:
     """36 I: 勞工每七日中應有二日之休息，其中一日為例假，一日為休息日.
 
     With one day off the rest day was worked, with none the regular leave day too. Which day it was is for the parties
-    to agree, so every choice is tried and the cheapest for the employer is kept: first by the claim, then by the pay
-    for the regular leave day, which rests on a ruling and is reported apart. A worked holiday is not chosen here: a
-    holiday that meets the rest day is moved to another day (施行細則 23-1), see `holiday_as_rest_day`.
+    to agree, so every worked day is tried as the rest day and the one that adds least is kept. The regular leave day
+    is the one of the others that adds least, a holiday last, because its pay is only reported as possible.
     """
     missing = 2 - (7 - len(week))
     if missing <= 0:
         return {}
-    cost = {(d.date, role): _day_claim(record, d, role) for d in week for role in ("rest", "leave", None)}
-    free = [d for d in week if not d.holiday]
-    pool = free if len(free) >= missing else week
+    def added(day: Day) -> F:
+        return _day_claim(record, day, "rest", True)[0] - _day_claim(record, day, None, True)[0]
+    rest = min(week, key=lambda d: (added(d), d.holiday, d.date))
     if missing == 1:
-        options = [{rest.date: "rest"} for rest in pool]
-    else:
-        options = [{rest.date: "rest", leave.date: "leave"} for rest in pool for leave in pool if rest is not leave]
-    return min(options, key=lambda roles: tuple(
-        sum((cost[d, role][part] - cost[d, None][part] for d, role in roles.items()), F(0)) for part in (0, 1)))
+        return {rest.date: "rest"}
+    leave = min((d for d in week if d is not rest), key=lambda d: (
+        d.holiday, leave_day_extra(record, d.hours) * hourly_rate(record, d.date), d.hours, d.date))
+    return {rest.date: "rest", leave.date: "leave"}
 
 
 def judge(raw: dict) -> Opinion:
@@ -287,23 +304,29 @@ def judge(raw: dict) -> Opinion:
     starts = range(7) if record.week_start is None else (record.week_start,)
     plans, claims = {}, {}
     for start in starts:
-        roles = {}
+        roles, short = {}, set()
         for week in _split_weeks(record, start):
-            roles |= _cheapest_roles(record, week)
-        days = {d.date: d for d in record.days}
-        rest = sum((_day_claim(record, days[d], "rest")[0] for d, role in roles.items() if role == "rest"), F(0))
-        leave = sum((_day_claim(record, days[d], "leave")[1] for d, role in roles.items() if role == "leave"), F(0))
-        others = sum((_day_claim(record, d, roles.get(d.date))[0] for d in record.days if roles.get(d.date) != "rest"), F(0))
-        out.by_start[start] = (rest, leave)
-        plans[start], claims[start] = roles, (rest + others, leave)
+            roles |= _roles(record, week)
+            if len(week) > 5:
+                short |= {d.date for d in week}
+        parts = [_day_claim(record, d, roles.get(d.date), d.date in short) for d in record.days]
+        plans[start] = roles, short
+        claims[start] = sum((c for c, _ in parts), F(0)), sum((p for _, p in parts), F(0))
+        out.by_start[start] = (
+            sum((rest_day_extra(record, d.hours) * hourly_rate(record, d.date)
+                 for d in record.days if roles.get(d.date) == "rest"), F(0)),
+            sum((leave_day_extra(record, d.hours) * hourly_rate(record, d.date)
+                 for d in record.days if roles.get(d.date) == "leave"), F(0)),
+        )
     chosen = min(starts, key=claims.__getitem__)
-    out.roles = plans[chosen]
+    out.roles, short = plans[chosen]
     out.rest, out.leave = out.by_start[chosen]
+    out.possible = claims[chosen][1]
 
     for day in record.days:
         rate = hourly_rate(record, day.date)
         role = out.roles.get(day.date)
-        if day.holiday and role is None:
+        if day.holiday and day.date not in short and day.date not in record.split_holidays:
             out.holiday += holiday_extra(record, min(day.hours, F(8))) * rate
         if role != "rest":
             out.overtime += overtime_extra(record, day.hours) * rate
@@ -360,8 +383,9 @@ def _facts(record: Record, out: Opinion) -> dict[str, bool]:
         quarters.append(sum((out.overtime_hours.get(m, F(0)) for m in months[index:index + 3]), F(0)))
     changes = [
         (b.start - a.end, a, b)
-        for a, b in ((x.shifts[-1], y.shifts[0]) for x, y in zip(record.days, record.days[1:]))
-        if (a.start.time(), a.end.time()) != (b.start.time(), b.end.time())
+        for a, b, x_pattern, y_pattern in (
+            (x.shifts[-1], y.shifts[0], x.pattern, y.pattern) for x, y in zip(record.days, record.days[1:]))
+        if x_pattern != y_pattern
     ]
     return {
         # 30 I: 每日不得超過八小時.
@@ -372,7 +396,8 @@ def _facts(record: Record, out: Opinion) -> dict[str, bool]:
         "over_46": any(h > 46 for h in out.overtime_hours.values()),
         "over_54": any(h > 54 for h in out.overtime_hours.values()),
         "over_138": any(h > 138 for h in quarters),
-        # 34 II: 更換班次時，至少應有連續十一小時之休息時間. Two parts of one day are not a change of shift.
+        # 34 II: 更換班次時，至少應有連續十一小時之休息時間. The same parts at the same hours are the same shift, also
+        # when the day has two parts.
         "under_11": any(gap < timedelta(hours=11) for gap, _, _ in changes),
         # 35: 繼續工作四小時，至少應有三十分鐘之休息. No 30 minutes at all in a shift of more than 4 hours.
         "no_break": any(s.hours > 4 and s.break_minutes < 30 for s in shifts),
@@ -385,7 +410,7 @@ def _facts(record: Record, out: Opinion) -> dict[str, bool]:
         "rest_day_worked": every_start(lambda pair: pair[0] > 0),
         "rest_day_worked_for_some_start": any(pair[0] > 0 for pair in out.by_start.values()),
         "holiday_worked": any(d.holiday for d in record.days),
-        "holiday_across_midnight": any(d.touches_holiday_across_midnight for d in record.days),
+        "holiday_across_midnight": bool(record.split_holidays),
         "voting_day_worked": any(d.date in VOTING_DAYS for d in record.days),
         "below_minimum": _below_minimum(record),
     }
@@ -405,13 +430,3 @@ def owed(raw: dict, out: Opinion | None = None) -> F:
     out = out or judge(raw)
     paid = sum((p for _, _, p in Record.from_json(raw).slips), F(0)) if raw.get("payslips") else out.flat
     return max(F(0), out.entitled - paid)
-
-
-def holiday_as_rest_day(raw: dict) -> bool:
-    """A week with fewer than two days off in which a worked holiday could itself have been the rest day.
-
-    施行細則 23-1 I: 休假遇本法第三十六條所定例假及休息日者，應予補假. If it was, the day is paid as a rest day and the
-    worker gets another day off, not double pay for the holiday. The roster alone does not tell the two cases apart."""
-    record = Record.from_json(raw)
-    starts = range(7) if record.week_start is None else (record.week_start,)
-    return any(len(week) >= 6 and any(d.holiday for d in week) for s in starts for week in _split_weeks(record, s))
