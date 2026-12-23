@@ -19,6 +19,7 @@ from labor_radar.rules.core import Calc, Finding, Gate, Rule, Verdict
 from labor_radar.rules.ledger import (
     FULL_TIME_MONTHLY_HOURS,
     NORMAL_DAY_HOURS,
+    Day,
     DayKind,
     Ledger,
 )
@@ -233,26 +234,14 @@ def check_quarterly_overtime(ledger: Ledger) -> Iterator[Finding]:
             )
 
 
-def _stretches(ledger: Ledger) -> list[Shift]:
-    """The shifts in order, with rows that meet end to start joined: a night shift is often written as one row
-    before midnight and one after."""
-    joined: list[Shift] = []
-    for shift in sorted(ledger.record.shifts, key=lambda s: s.start):
-        if joined and joined[-1].end == shift.start:
-            last = joined.pop()
-            shift = Shift(last.start, shift.end, last.break_minutes + shift.break_minutes)
-        joined.append(shift)
-    return joined
-
-
 def check_shift_rest(ledger: Ledger) -> Iterator[Finding]:
     """The variant text depends on the answer: only "rotating" lets it say §34 applies."""
     rotating = ledger.employment.shift_system is ShiftSystem.ROTATING
-    stretches = _stretches(ledger)
+    shifts = ledger.record.shifts
     hours: dict[date, list[tuple[str, str]]] = {}
-    for shift in stretches:
+    for shift in shifts:
         hours.setdefault(shift.workday, []).append(shift.clock)
-    for before, after in pairwise(stretches):
+    for before, after in pairwise(shifts):
         if after.workday == before.workday or hours[after.workday] == hours[before.workday]:
             continue  # the same hours on both days, in one part or several, are not a change of shift
         rest = after.start - before.end
@@ -272,7 +261,7 @@ def check_rest_break(ledger: Ledger) -> Iterator[Finding]:
     give 30 minutes after every 4 hours is needs_human (it may have been split or timed in
     ways the record does not show). Anything longer is not judged."""
     no_break, short = [], []
-    for shift in _stretches(ledger):
+    for shift in ledger.record.shifts:
         span = int((shift.end - shift.start).total_seconds()) // 60
         worked = span - shift.break_minutes
         if worked <= MAX_STRETCH_MINUTES:
@@ -363,6 +352,24 @@ def _holiday_extra(ledger: Ledger, day) -> Calc:
                 NTD(within * rate))
 
 
+def _may_be_days_off(ledger: Ledger, worked: list[Day]) -> set[date]:
+    """Worked holidays that may have been the 休息日 or 例假. The holiday then moves to another day (施行細則 §23-1),
+    and which day that was is unknown.
+
+    A cycle with one day off missing has one such day, so of three worked holidays two are owed double for certain.
+    The dearest ones are left open, which keeps the certain amount a floor."""
+    by_cycle: dict[date, list[Day]] = {}
+    for d in worked:
+        if d.days_off_missing:
+            by_cycle.setdefault(d.cycle, []).append(d)
+    open_days: set[date] = set()
+    for days in by_cycle.values():
+        days.sort(key=lambda d: (_holiday_extra(ledger, d).amount, d.day), reverse=True)
+        open_days |= {d.day for n, d in enumerate(days)
+                      if n < d.days_off_missing or d.kind in (DayKind.REST_DAY, DayKind.REGULAR_LEAVE)}
+    return open_days
+
+
 def check_holiday_pay(ledger: Ledger) -> Iterator[Finding]:
     period = ledger.record.period
     if period.start < holidays.COVERED.start or period.end > holidays.COVERED.end:
@@ -372,17 +379,21 @@ def check_holiday_pay(ledger: Ledger) -> Iterator[Finding]:
         day for shift in ledger.record.shifts if shift.crosses_midnight
         for day in (shift.workday, shift.end.date()) if holidays.on(day)
     }
+    open_days = _may_be_days_off(ledger, [
+        d for d in ledger.worked_days()
+        if d.day not in straddled and d.holiday is not None and not d.holiday.voters_only
+    ])
     for d in ledger.worked_days():
         if d.day in straddled:
             continue
         params = {"date": fmt.day(d.day), "hours": fmt.hours(d.hours)}
         if d.holiday is not None and not d.holiday.voters_only:
-            # On a 休息日 or 例假 the holiday moves to another day (施行細則 §23-1), and which day that was is unknown.
-            verdict, variant = (
-                (Verdict.NEEDS_HUMAN, "worked_short_week") if d.short_cycle else (Verdict.VIOLATION, "worked")
-            )
-            yield Finding("holiday_pay", verdict, variant, (d.day,),
-                          params | {"holiday": d.holiday.name}, (_holiday_extra(ledger, d),))
+            params |= {"holiday": d.holiday.name}
+            if d.day in open_days:
+                yield Finding("holiday_pay", Verdict.NEEDS_HUMAN, _cycle_variant(ledger, "worked_short_week"), (d.day,),
+                              params | cycle_params(ledger), (_holiday_extra(ledger, d),))
+            else:
+                yield Finding("holiday_pay", Verdict.VIOLATION, "worked", (d.day,), params, (_holiday_extra(ledger, d),))
         elif d.kind is DayKind.NORMAL and d.holiday is not None and d.holiday.voters_only:
             within, rate = min(d.hours, NORMAL_DAY_HOURS), ledger.hourly_rate(d)
             yield Finding("holiday_pay", Verdict.NEEDS_HUMAN, "voting_day", (d.day,),

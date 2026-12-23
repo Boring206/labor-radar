@@ -131,6 +131,11 @@ class Record:
                 end += timedelta(days=1)
             shifts.append(Shift(begin, end, s.get("break_minutes", 0)))
         shifts.sort(key=lambda s: s.start)
+        # 施行細則 17: 正常工作時間跨越二曆日者，其工作時間應合併計算. A night shift noted as two rows that meet is one shift.
+        for i in range(len(shifts) - 1, 0, -1):
+            a, b = shifts[i - 1], shifts[i]
+            if a.end == b.start and b.end - a.start <= timedelta(hours=24):
+                shifts[i - 1:i + 1] = [Shift(a.start, b.end, a.break_minutes + b.break_minutes)]
         job = raw["employment"]
         week = job.get("week_starts_on", "unknown")
         hours = job.get("agreed_monthly_hours")
@@ -256,10 +261,21 @@ def _split_weeks(record: Record, start: int) -> list[list[Day]]:
     return [list(group) for _, group in groupby(record.days, key=first)]
 
 
+def _unsettled_holidays(record: Record, week: list[Day], roles: dict[date, str]) -> set[date]:
+    """The worked holidays of a week that may have been a day off. A week that lacks n days off has n of them; the ones
+    with the highest pay are taken, so that what is left is owed whichever days they were."""
+    missing = 2 - (7 - len(week))
+    if missing <= 0:
+        return set()
+    ranked = sorted((d for d in week if d.holiday and d.date not in record.split_holidays),
+                    key=lambda d: (holiday_extra(record, min(d.hours, F(8))) * hourly_rate(record, d.date), d.date))
+    return {d.date for d in ranked[-missing:]} | {d.date for d in ranked if d.date in roles}
+
+
 def _day_claim(record: Record, day: Day, role: str | None, short: bool) -> tuple[F, F]:
     """(owed for certain on top of the flat pay, owed only if a fact the roster does not show is confirmed).
 
-    A worked holiday in a week with fewer than two days off is the second kind. 施行細則 23-1 I: 休假遇本法第三十六條所定
+    `short` marks a worked holiday that may have been a day off, which is the second kind. 施行細則 23-1 I: 休假遇本法第三十六條所定
     例假及休息日者，應予補假. 常見問答 7239: 補假當天性質即為國定假日. So if it was the rest day, the day is paid as a rest
     day and the holiday moves; only if it was a normal workday is it paid double.
     """
@@ -306,9 +322,9 @@ def judge(raw: dict) -> Opinion:
     for start in starts:
         roles, short = {}, set()
         for week in _split_weeks(record, start):
-            roles |= _roles(record, week)
-            if len(week) > 5:
-                short |= {d.date for d in week}
+            found = _roles(record, week)
+            roles |= found
+            short |= _unsettled_holidays(record, week, found)
         parts = [_day_claim(record, d, roles.get(d.date), d.date in short) for d in record.days]
         plans[start] = roles, short
         claims[start] = sum((c for c, _ in parts), F(0)), sum((p for _, p in parts), F(0))

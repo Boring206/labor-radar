@@ -85,7 +85,7 @@ def test_a_holiday_wage_still_to_be_confirmed_is_not_given_up_in_the_draft():
     # 國慶日 2026-10-10 is a Saturday; nobody worked that day.
     text = "\n".join(paperwork.disputes(run(make([("2026-10-09", "08:00", "12:00")], "2026-10-05", "2026-10-11"))))
     holiday = text[text.index("國定假日工資"):]
-    assert "不影響請求金額" not in holiday and "請求金額會增加" in holiday
+    assert "不影響請求金額" not in holiday and "可能影響請求金額" in holiday
 
 
 def test_the_draft_names_the_current_form_and_no_address_that_expires(sample):
@@ -176,3 +176,79 @@ def test_a_line_that_could_not_be_read_comes_with_what_the_page_needs_to_say_it_
     for code, texts in CATALOGS.items():
         assert {"date", "start", "end"} <= set(re.findall(r"{(\w+)}", texts["ui.missed.shift"])), code
         assert "{text}" in texts["ui.missed.period"], code
+
+# ---------- found by the independent review of this branch ----------
+
+def _days(first, last, start="09:00", end="18:00", rest=60):
+    from datetime import date, timedelta
+    day, stop = date.fromisoformat(first), date.fromisoformat(last)
+    while day <= stop:
+        yield str(day), start, end, rest
+        day += timedelta(days=1)
+
+
+def test_only_as_many_holidays_as_days_off_were_missing_can_have_been_a_day_off():
+    # One day off in the week, so one worked day was the rest day. The other holidays are owed double for certain.
+    a = run(make([*_days("2026-02-15", "2026-02-20")], "2026-02-15", "2026-02-21", week_starts_on="sunday"))
+    certain, open_ = found(a, "holiday_pay", Verdict.VIOLATION), found(a, "holiday_pay", Verdict.NEEDS_HUMAN)
+    assert (len(certain), len(open_)) == (4, 1)
+    assert open_[0].variant == "worked_short_week"
+    # rest day: 200 × (2 × 1/3 + 6 × 2/3) = 933.33; holidays: 4 × 8 × 200
+    assert round(float(a.claim.shortfall), 2) == round(4 * 1600 + 200 * (2 / 3 + 4), 2)
+
+
+def test_a_week_start_that_was_assumed_is_said_with_the_holiday_it_leaves_open():
+    shifts = [*_days("2026-09-23", "2026-09-28"), *_days("2026-10-01", "2026-10-04")]
+    a = run(make(shifts, "2026-09-21", "2026-10-04", week_starts_on="unknown"))
+    open_ = [f for f in found(a, "holiday_pay", Verdict.NEEDS_HUMAN) if f.amount]
+    assert open_ and all(f.variant == "worked_short_week_assumed" for f in open_)
+    for lang in CATALOGS:
+        texts = [v["explanation"] for v in report.render(a, lang)["needs_human"] if v["rule_id"] == "holiday_pay"]
+        assert all("{" not in text for text in texts), lang
+        assert "7" in CATALOGS[lang]["rule.holiday_pay.worked_short_week_assumed"], lang
+    assert "7 日週期起日" in paperwork.mediation_draft(a)
+
+
+def test_money_paid_beyond_what_is_certain_covers_the_open_items_first():
+    week = ("2026-09-21", "2026-09-27")
+    shifts = [*_days("2026-09-21", "2026-09-26")]
+    paid = report.render(run(make(shifts, *week, payslip=12134)))
+    assert paid["claim"]["settled_message"] == CATALOGS["zh-TW"]["claim.settled"]
+    assert paid["claim"]["possible_extra"] is None
+    assert "另可請求" not in paid["mediation_draft"]
+    partly = report.render(run(make(shifts, *week, payslip=11134)))
+    # 9,600 + 933.33 is certain, so 600.67 of the 1,600 is already paid
+    assert "999.33" in partly["claim"]["settled_message"] and partly["claim"]["possible_extra"] == "999.33"
+    assert "最多另可請求 999.33 元" in partly["mediation_draft"]
+
+
+def test_a_domestic_worker_paid_too_little_is_not_told_the_labor_standards_act_says_so():
+    record = make([*_days(MONDAY, "2026-10-13", "09:00", "17:00")], *WEEK, payslip=1000, domestic_worker=True)
+    for lang in CATALOGS:
+        said = report.render(run(record), lang)["claim"]["agreed_unpaid"]
+        assert "2,800" in said and "1,000" in said
+        assert "22" not in said and "勞動基準法" not in said and "勞基法" not in said, lang
+    draft = paperwork.mediation_draft(run(record))
+    assert "約定的工資沒有全額給付" in draft and "第 22 條" not in draft
+
+
+def test_a_night_shift_written_as_two_rows_is_paid_like_one():
+    whole = run(make([(MONDAY, "18:00", "06:00", 60)], *WEEK))
+    halves = run(make([(MONDAY, "18:00", "00:00", 60), ("2026-10-13", "00:00", "06:00", 0)], *WEEK))
+    assert halves.claim.shortfall == whole.claim.shortfall > 0
+    nights = [d for d, *_ in _days(MONDAY, "2026-10-16")]
+    split = [row for d in nights for row in ((d, "22:00", "00:00"), (f"2026-10-{int(d[-2:]) + 1}", "00:00", "06:00"))]
+    assert not found(run(make(split, *WEEK)), "rest_day_pay")
+
+
+def test_the_draft_does_not_promise_more_money_for_an_item_without_an_amount():
+    week = run(make([*_days(MONDAY, "2026-10-18", "09:00", "13:00", 0)], *WEEK, responsibility_system="unknown"))
+    draft = paperwork.mediation_draft(week)
+    assert "請求金額會增加" not in draft and "目前沒有算進請求金額" in draft
+
+
+def test_a_notice_without_a_date_is_written_out_in_the_draft():
+    later = run(make([("2028-02-01", "09:00", "13:00")], "2028-02-01", "2028-02-07"))
+    draft = paperwork.mediation_draft(later)
+    assert "事實：國定假日工資：\n" not in draft
+    assert "國定假日資料只涵蓋" in draft
