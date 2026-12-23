@@ -122,6 +122,13 @@ def test_hours_past_eight_on_a_normal_day_are_overtime():
     assert note.params["overtime"] == "2"
 
 
+def test_long_days_on_a_holiday_or_a_worked_regular_leave_day_are_counted_too():
+    shifts = [(d, "08:00", "19:00", 60) for d in NEXT_WEEK] + [("2026-10-10", "08:00", "20:00", 60)]
+    [note] = found(run(make(shifts, MON, NEXT_WEEK[-1])), "regular_hours")
+    # 7 天裡有 1 天是休息日，整天另外算；其餘 6 天各 2 小時，加上國慶日 3 小時
+    assert (note.params["days"], note.params["overtime"]) == (7, "15")
+
+
 # 勞動基準法第24條第1項
 def test_overtime_crossing_the_two_hour_tier():
     a = run(make([(MON, "08:00", "20:00", 60)], MON, SUN))
@@ -286,6 +293,21 @@ def test_national_holiday_worked_is_paid_double():
     [f] = found(a, "holiday_pay", Verdict.VIOLATION)
     assert f.params["holiday"] == "孔子誕辰紀念日／教師節"
     assert f.amount == 6 * 200
+
+
+# 最低工資法第14條：自次年一月一日實施。12月31日晚班過了午夜的時數，要用新的每小時最低工資。
+def test_new_minimum_wage_applies_from_midnight_inside_an_overnight_shift():
+    a = run(make([("2026-12-31", "22:00", "06:00")], "2026-12-28", "2027-01-03", wage=196))
+    [f] = found(a, "minimum_wage", Verdict.VIOLATION)
+    assert [d.isoformat() for d in f.dates] == ["2027-01-01"]
+    assert f.amount == 6 * (205 - 196)
+
+
+def test_a_break_in_the_new_year_shift_is_taken_off_the_hours_after_midnight():
+    # 紀錄沒寫休息落在哪個時段，全部算在午夜以後，金額最低
+    a = run(make([("2026-12-31", "22:00", "06:00", 60)], "2026-12-28", "2027-01-03", wage=190))
+    old, new = found(a, "minimum_wage", Verdict.VIOLATION)
+    assert (old.amount, new.amount) == (2 * (196 - 190), 5 * (205 - 190))
 
 
 # 勞動部107年11月8日勞動條3字第1070131460號公告；中選會115年8月20日中選務字第1153150253號公告
