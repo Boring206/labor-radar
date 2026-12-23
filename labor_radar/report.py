@@ -4,7 +4,7 @@ from labor_radar import fmt, paperwork, referrals
 from labor_radar.engine import Assessment
 from labor_radar.i18n import is_draft, resolve, t
 from labor_radar.model import Employment, PayBasis
-from labor_radar.rules import law
+from labor_radar.rules import law, minimum_wage
 from labor_radar.rules.core import (
     Applicability,
     Calc,
@@ -32,7 +32,9 @@ def _sources(lang: str, assessment: Assessment, rule: Rule) -> list[dict]:
         return []
     hourly = assessment.record.employment.pay_basis is PayBasis.HOURLY
     key = "label.minimum_wage_hourly_source" if hourly else "label.minimum_wage_monthly_source"
-    rows = dict.fromkeys(d.minimum for d in assessment.ledger.days if d.minimum is not None)
+    record = assessment.record
+    days = sorted({*record.period.days(), *(s.end.date() for s in record.shifts)})
+    rows = dict.fromkeys(row for day in days if (row := minimum_wage.in_force_on(day)) is not None)
     return [
         {
             "label": t(lang, key, since=fmt.day(r.effective_from), name=r.name,
