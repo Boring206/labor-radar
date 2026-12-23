@@ -517,6 +517,9 @@ label.attach svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentC
   .hero-slogan { font-size: 1.2rem; }
   .brand-en, .lang > span { display: none; }
   body > header h1 { font-size: 1.15rem; }
+  html:not([lang^="zh"]) body > header h1 { font-size: .92rem; line-height: 1.2; letter-spacing: 0; white-space: normal; }
+  html:not([lang^="zh"]) #check { font-size: .95rem; letter-spacing: 0; line-height: 1.25; min-width: 0; }
+  html:not([lang^="zh"]) table.calc td.num { white-space: normal; }
   .logo { width: 28px; height: 28px; }
   .card { border-radius: 22px; }
   .finding { grid-template-columns: minmax(0, 1fr); }

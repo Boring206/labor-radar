@@ -247,6 +247,29 @@ def test_when_gemini_fails_the_reply_says_so_and_points_to_the_form(script):
         assert_nothing_kept_or_logged(result)
 
 
+def test_a_busy_service_is_not_blamed_on_the_photo(script):
+    for gemini in ((500, ""), (429, ""), (0, "")):
+        said = reply_text(run(script, [event(PHOTO)], gemini=gemini))
+        assert "忙線" in said and "再拍" not in said, gemini
+    unreadable = reply_text(run(script, [event(PHOTO)], gemini=(200, "抱歉，我無法判讀")))
+    assert "再拍" in unreadable and "忙線" not in unreadable
+
+
+def test_gemini_is_given_less_time_than_the_reply_token_lives(script):
+    [call] = [c for c in run(script, [event(PHOTO)])["calls"] if c["url"].startswith("https://generativelanguage")]
+    assert call["params"]["timeoutSeconds"] <= 45
+
+
+def test_anything_but_a_photo_or_text_is_told_what_to_send_in_a_one_to_one_chat(script):
+    for message in ({"type": "sticker", "id": "s1", "packageId": "1", "stickerId": "1"},
+                    {"type": "file", "id": "f1", "fileName": "班表.pdf", "fileSize": 100}, {"type": "audio", "id": "a1"}):
+        result = run(script, [event(message)])
+        assert len(replies(result)) == 1 and "照片" in reply_text(result) and "PDF" in reply_text(result)
+        assert_within_line_limits(result)
+        assert_nothing_kept_or_logged(result)
+        assert run(script, [event(message, source="group")])["calls"] == []
+
+
 def test_a_schedule_too_long_for_one_link_asks_for_smaller_photos(script):
     many = json.loads(MODEL_TEXT) | {"shifts": [{"date": f"{m:02d}-{d:02d}", "start": "09:00", "end": "18:00", "break_minutes": 60}
                                                 for m in range(1, 13) for d in range(1, 29)]}
@@ -267,7 +290,9 @@ def test_a_text_message_gets_help_with_camera_and_album_buttons(script):
 
 def test_asking_about_privacy_says_the_photo_is_not_kept(script):
     result = run(script, [event({"type": "text", "id": "t2", "text": "隱私", "quoteToken": "q"})])
-    assert "不會保存" in reply_text(result)
+    said = reply_text(result)
+    assert "不會保存" in said and "Google" in said
+    assert all(word in said for word in ("應發金額", "雇主名稱", "月薪"))
     assert_within_line_limits(result)
 
 

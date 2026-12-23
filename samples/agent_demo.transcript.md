@@ -1,6 +1,6 @@
 # 勞權雷達 AI 助理：實機對話紀錄
 
-模型：Gemini（gemini-2.5-flash）。班表照片：`samples/schedule_lin_xiaomei.jpg`（虛構）。工人的話是腳本，助理的回覆和工具呼叫是實際執行結果。
+模型：Gemini（gemini-2.5-flash）。班表照片：`samples/schedule_lin_xiaomei.jpg`（虛構）。工人的話是腳本，助理的回覆和工具呼叫是實際執行結果。這是 2026 年 11 月的紀錄，之後模型、題目呈現方式和表單連結都更新過；當時的高雄市申請書連結現在已失效，新版見 `samples/lin_xiaomei.output.md`。
 
 ## 第 1 輪
 

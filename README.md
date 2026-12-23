@@ -1,6 +1,6 @@
 # 勞權雷達：AI 打工族勞基法健檢
 
-上傳班表照片或薪資單，或用對話說明工作情況，勞權雷達會檢查雇主有沒有少給工資，並算出差多少。每一項結果都附上算式、法條原文和全國法規資料庫的連結。
+上傳班表照片或薪資單，或用對話說明工作情況，勞權雷達會檢查雇主有沒有少給工資，並算出差多少。每一筆金額都附上算式，每一項結果都附上法條原文和全國法規資料庫的連結。
 
 2026 NextWave AI 法創黑客松參賽作品（隊名：權哥）。
 
@@ -9,14 +9,14 @@
 ## 不用安裝，先看這幾樣
 
 - 線上試用版：<https://boring206-labor-radar.static.hf.space/>。手機和電腦都能開，規則引擎在瀏覽器裡跑，班表和薪資不會上傳。網址後面加 `?sample=new-year` 直接看跨年範例。
-- LINE 官方帳號「勞權雷達」：<https://line.me/R/ti/p/@918lhmqt>。加好友後把班表照片傳過去，機器人讀出班次和時薪，回一個連結；點開就帶入線上試用版的表單，確認後按「開始健檢」。照片交給 Google Gemini 讀出內容，不保存；讀到的內容只放在連結裡。薪資單通常只印總時數，這時機器人會先帶入時薪，再請你補上每次上班的日期和時間。
+- LINE 官方帳號「勞權雷達」：<https://line.me/R/ti/p/@918lhmqt>。加好友後把班表照片傳過去，機器人讀出班次和時薪，回一個連結；點開就帶入線上試用版的表單，確認後按「開始健檢」。照片交給 Google Gemini 讀出內容，我們不保存照片，Google 會依 Gemini API 條款短期留存紀錄；讀到的內容只放在連結裡。薪資單通常只印總時數，這時機器人會先帶入時薪，再請你補上每次上班的日期和時間。
 - 示範影片（1 分 56 秒，含 AI 助理的實際操作畫面）：https://youtu.be/rxm3ZJ9R2HU
 - 下面這張圖：在表單模式按「載入範例」、再按「開始健檢」後的報告畫面。不需要任何金鑰。
 - 完整報告，含證據清單和勞資爭議調解申請書草稿：[`samples/lin_xiaomei.output.md`](samples/lin_xiaomei.output.md)
-- AI 助理用 Gemini 2.5 Flash 實際跑一遍的對話紀錄，每一步呼叫了哪個工具都記下來：[`samples/agent_demo.transcript.md`](samples/agent_demo.transcript.md)
+- AI 助理在 2026 年 11 月用當時的 Gemini 2.5 Flash 實際跑一遍的對話紀錄，每一步呼叫了哪個工具都記下來（現在用 `gemini-3.5-flash-lite`，並改成一次問一題）：[`samples/agent_demo.transcript.md`](samples/agent_demo.transcript.md)
 - Gemini 讀班表照片：原始照片 [`samples/schedule_lin_xiaomei.jpg`](samples/schedule_lin_xiaomei.jpg)，讀出的資料 [`samples/schedule_lin_xiaomei.extracted.json`](samples/schedule_lin_xiaomei.extracted.json)
 
-![健檢報告：找到 3 項可能違法、1 項需要專人判斷，估計雇主少給 1,856 元，每項附算式和法條連結](samples/form_report.png)
+![健檢報告：找到 3 項可能違法、1 項需要專人判斷，估計雇主少給 1,856 元，金額附算式，每項附法條連結](samples/form_report.png)
 
 ## 為什麼做這個
 
@@ -31,7 +31,7 @@ flowchart LR
   B --> C[資料表<br>使用者確認]
   C --> D[規則引擎<br>判斷與計算]
   D --> E[報告<br>法條・算式・證據<br>調解申請書草稿]
-  D --> F[AI 助理解釋<br>護欄檢查每個數字]
+  D --> F[AI 助理解釋<br>護欄檢查數字和用語]
 ```
 
 **AI 不判斷合不合法，也不計算金額。**
@@ -42,8 +42,8 @@ flowchart LR
 - **只問會改變結果的題目**：程式把每個可能的答案代進規則引擎各算一次，結果不同才問。不影響結果的題目也會列出來。
 - **三道寫死在程式裡的關卡**：
   1. 使用者按「確認資料」前，AI 助理拿不到規則引擎的結果。
-  2. AI 填的每個值都先驗證，原話必須逐字出現在使用者的訊息裡。
-  3. 護欄檢查 AI 說出的每個數字、日期和條號都有依據。引擎結果出來前，AI 不能說「違法」「少給」。
+  2. AI 填的每個值都先驗證。從對話記下的值，原話必須逐字出現在使用者的訊息裡；從照片讀到的值會標「照片」，由使用者確認。
+  3. 護欄檢查 AI 寫出的數字、日期和條號有沒有依據。引擎結果出來前，中文回覆不能出現「違法」「少給」這類字眼。檢查不到的寫法列在 [README_dev.md](README_dev.md) 的「已知限制」，金額一律以規則引擎的報告為準。
 - **看不出結論的不下結論**：例如兼職的每週排班算不算輪班制有爭議，這種情況只列「需要專人判斷」，並說明原因。
 
 ![AI 助理畫面：上方是四個步驟，左邊的對話一次問一題會影響結果的題目，右邊是資料，每一項標出來源、可以按「改」](samples/agent_ui_clarify.png)
@@ -121,7 +121,7 @@ uv run python -m labor_radar samples/lin_xiaomei.json
 uv run pytest -q
 ```
 
-共 613 個測試，輸出紀錄在 [`samples/pytest_output.txt`](samples/pytest_output.txt)。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。
+共 709 個測試，輸出紀錄在 [`samples/pytest_output.txt`](samples/pytest_output.txt)。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。
 
 ## 企劃書寫的功能，在程式哪裡
 
@@ -135,7 +135,7 @@ uv run pytest -q
 | 不知道 7 日週期起算日時，7 種都算，採金額最低的一種 | `labor_radar/engine.py` |
 | 法條原文與函釋出處 | `labor_radar/rules/sources.md` |
 | 只問會改變結果的題目 | `labor_radar/agent/questions.py` |
-| 確認前拿不到規則引擎、每筆事實要附原話 | `labor_radar/agent/tools.py`（`ALLOWED`、`set_facts`） |
+| 確認前拿不到規則引擎的結果、從對話記下的值要附原話 | `labor_radar/agent/tools.py`（`ALLOWED`、`set_facts`） |
 | 守門員檢查數字、日期、條號和「違法」「少給」這類用語 | `labor_radar/agent/guard.py` |
 | 證據清單、調解申請書草稿、轉介 | `labor_radar/report.py`、`paperwork.py`、`referrals.py` |
 | 申請書草稿附爭點整理 | `labor_radar/paperwork.py` 的 `disputes` |

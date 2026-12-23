@@ -128,6 +128,20 @@ def test_a_number_must_appear_in_the_words_quoted_for_it():
     assert stored.draft["employment"]["agreed_wage"] == 28000
 
 
+@pytest.mark.parametrize("words, value", [
+    ("月薪三萬", 30000), ("月薪三萬二", 32000), ("底薪兩萬九千五百", 29500), ("月薪二十萬", 200000), ("時薪兩百", 200),
+    ("時薪一百九十六", 196), ("時薪兩百一", 210), ("一小時一百零五塊", 105), ("月薪一萬零五百", 10500),
+    ("lương tháng 30.000", 30000), ("lương tháng 12 nghìn", 12000), ("mỗi ngày 1,200 Đài tệ", 1200),
+    ("gaji Rp 30.000 sebulan", 30000), ("10月 8140元", 8140),
+])
+def test_a_wage_is_stored_however_the_worker_writes_the_number(words, value):
+    stated = {"facts": [fact("employment.agreed_wage", value, words)]}
+    stored, result = tools.call(said(Case(), words), "set_facts", stated, ctx())
+    assert result["rejected"] == [] and stored.draft["employment"]["agreed_wage"] == value
+    wrong = {"facts": [fact("employment.agreed_wage", value + 1, words)]}
+    assert "not in the quote" in tools.call(said(Case(), words), "set_facts", wrong, ctx())[1]["rejected"][0]["error"]
+
+
 def test_a_quote_must_come_from_the_message_being_answered():
     case = with_turn(with_turn(said(Case(), "我時薪185"), "assistant", "好，哪幾天上班？"), "user", "10/7 17:00 到 23:00")
     kept, result = tools.call(case, "set_facts", {"facts": [fact("employment.agreed_wage", 185, "時薪185")]}, ctx())

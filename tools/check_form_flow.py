@@ -6,6 +6,8 @@ shift is never dropped in silence, and a lost connection leaves the form usable.
 Exit code 0 when every check passes; each failure is printed.
 """
 import argparse
+import base64
+import json
 import sys
 
 from playwright.sync_api import sync_playwright
@@ -85,6 +87,48 @@ def main() -> int:
         page.evaluate(f"applyDraft({{ shifts: [{{ date: '{first['date']}', start: '{first['start']}:00', end: '{first['end']}:00' }}] }})")
         expect("the same photo again adds nothing", page.evaluate("readForm().shifts.length === meta.sample.shifts.length"))
 
+        sample()
+        page.evaluate("document.querySelector('#json').closest('details').open = true")
+        page.locator("#agreed_wage").fill("300")
+        expect("the JSON follows a change in the form", page.evaluate("JSON.parse($('json').value).employment.agreed_wage") == 300)
+        expect("and the check uses it", page.evaluate("readForm().employment.agreed_wage") == 300 and not page.evaluate("jsonEdited"))
+        page.evaluate("document.querySelector('#json').closest('details').open = false")
+
+        sample()
+        kept = page.evaluate("[readForm().worker.phone, readForm().employer.representative]")
+        page.locator("#worker_name").fill("陳大文")
+        page.locator("#employer_name").fill("別家店")
+        moved = page.evaluate("[readForm().worker, readForm().employer]")
+        expect("the example's phone and address do not follow another name",
+               all(kept) and moved == [{"name": "陳大文"}, {"name": "別家店"}], (kept, moved))
+
+        page.evaluate("fillForm({...meta.sample, payslips: [{gross_pay: 1000, period: {}}, {gross_pay: 234, period: {}}]})")
+        expect("two payslips go into the form as their sum", page.evaluate("readForm().payslips[0].gross_pay") == 1234)
+
+        draft = {"shifts": [{"date": "2026-10-05", "start": "09:00:00", "end": "18:00:00", "break_minutes": None}],
+                 "unreadable": ["右下角看不清楚", "讀不出這筆班次"], "year_adjusted": False,
+                 "missed": [{"key": "ui.missed.shift", "date": "10/7", "start": "?", "end": "22:00"}]}
+        said = {lang: page.evaluate("""async ([lang, draft]) => { window.lang = lang; const old = strings;
+            strings = await (await fetch(`/api/i18n/${lang}`)).json(); const text = draftStatus("", draft); strings = old; return text; }""",
+                                    [lang, draft]) for lang in ("zh-TW", "vi")}
+        expect("a photo without break times says so", "休息" in said["zh-TW"], said)
+        expect("a line that could not be read is said in the worker's language",
+               "Không đọc được ca" in said["vi"] and "讀不出" not in said["vi"] and "10/7 ?–22:00" in said["vi"], said)
+
+        payload = base64.urlsafe_b64encode(json.dumps({"document_type": "schedule", "shifts": [
+            {"date": "2026-10-05", "start": "09:00", "end": "18:00"}], "unreadable": []}).encode()).decode()
+        link = browser.new_page(viewport={"width": 390, "height": 844})
+        link.route("**/api/draft*", lambda route: route.fulfill(status=503, json={"detail": ["down"]}))
+        link.goto(f"{args.url}#line={payload}")
+        link.wait_for_function("$('upload-status').textContent.includes('沒有載入完成')")
+        expect("a LINE link stays in the address when the check engine did not load", "#line=" in link.url, link.url)
+        link.unroute("**/api/draft*")
+        link.reload()
+        link.wait_for_function("readForm().shifts.length === 1")
+        expect("and a reload reads it", "#line=" not in link.url, link.url)
+        link.close()
+
+        sample()
         page.route("**/api/check*", lambda route: route.abort())
         check("#errors li")
         expect("a lost connection says so and keeps the form",

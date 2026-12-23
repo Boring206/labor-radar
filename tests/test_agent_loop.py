@@ -77,14 +77,13 @@ def test_the_worker_talks_and_the_agent_asks_only_what_matters():
 
 
 def test_the_amount_a_question_could_change_is_for_the_chips_not_for_the_reply():
-    def quote_the_spread(request):
-        [amount] = re.findall(r"最多差 ([\d,]+) 元", json.dumps(request.contents[-1], ensure_ascii=False))
-        return Step.saying(f"答案不同，金額最多差 {amount} 元。")
+    def turn(reply):
+        llm = ScriptedLLM([opening_facts(), set_facts(fact("employment.shift_system", "flexible", "老闆每週排班")),
+                           Step.calling(("next_questions", {})), Step.saying(reply), Step.saying("你和老闆是受僱關係嗎？")])
+        return run_turn(Case(), OPENING, llm, "zh-TW")
 
-    llm = ScriptedLLM([opening_facts(), set_facts(fact("employment.shift_system", "flexible", "老闆每週排班")),
-                       Step.calling(("next_questions", {})), quote_the_spread,
-                       Step.saying("你和老闆是受僱關係嗎？")])
-    result = run_turn(Case(), OPENING, llm, "zh-TW")
+    [amount] = re.findall(r"最多差 ([\d,]+) 元", turn("你和老闆是受僱關係嗎？").questions["questions"][0]["what_changes"])
+    result = turn(f"答案不同，金額最多差 {amount} 元。")
     assert result.phase is Phase.CLARIFY
     assert result.reply == "你和老闆是受僱關係嗎？"
 
@@ -260,6 +259,27 @@ def test_a_model_that_fails_leaves_a_usable_conversation():
     assert result.trace[0] == {"kind": "llm_error", "message": "Gemini returned HTTP 500"}
     assert result.phase is Phase.REPORT and result.case.reported
     assert result.report_view["violations"]
+
+
+def _down(request):
+    raise LLMError("Gemini returned HTTP 503")
+
+
+def test_a_fact_stored_before_the_model_failed_is_kept():
+    result = run_turn(Case(), OPENING, ScriptedLLM([opening_facts(), _down]), "zh-TW")
+    assert result.case.draft["employment"]["agreed_wage"] == 185 and len(result.case.draft["shifts"]) == 2
+    assert result.phase is Phase.CLARIFY
+    assert [e["kind"] for e in result.trace] == ["tool", "llm_error"]
+
+
+def test_a_change_stored_before_the_model_failed_takes_the_old_report_down():
+    reported = run_turn(confirmed_case(), "結果", ScriptedLLM([Step.calling(("run_check", {})), Step.saying("好了。")]), "zh-TW")
+    old_shortfall = reported.report_view["claim"]["shortfall"]
+    changed = run_turn(reported.case, "時薪改成200", ScriptedLLM(
+        [set_facts(fact("employment.agreed_wage", 200, "時薪改成200")), _down]), "zh-TW")
+    assert changed.case.draft["employment"]["agreed_wage"] == 200
+    assert changed.phase is Phase.CONFIRM and changed.report_view is None
+    assert f"{int(old_shortfall):,}" not in changed.reply
 
 
 def test_a_model_that_never_stops_calling_tools_is_cut_off():

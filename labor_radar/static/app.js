@@ -110,7 +110,7 @@ function shiftRow(shift = { date: "", start: "", end: "", break_minutes: 0 }) {
     cell("ui.shift.break", input("number", "break_minutes", shift.break_minutes ?? 0)),
     el("td", { class: "hours", "data-label": tr("ui.shift.hours"), "data-i18n-label": "ui.shift.hours" }),
     el("td", {}, remove));
-  remove.addEventListener("click", () => { row.remove(); updateShiftHours(); });
+  remove.addEventListener("click", () => { row.remove(); updateShiftHours(); formEdited(); });
   row.addEventListener("input", updateShiftHours);
   return row;
 }
@@ -128,10 +128,20 @@ function fillForm(record) {
   for (const field of FIELDS) if (job[field]) $(field).value = job[field];
   $("shift-rows").replaceChildren(...(record.shifts ?? []).map(shiftRow));
   updateShiftHours();
-  const slip = record.payslips?.[0];
-  $("gross_pay").value = slip?.gross_pay ?? "";
-  $("self_reported").checked = !!slip?.self_reported;
+  // The form has one box for what the payslips say, so several payslips go in as their sum.
+  const slips = record.payslips ?? [];
+  $("gross_pay").value = slips.length ? slips.reduce((sum, slip) => sum + Number(slip.gross_pay), 0) : "";
+  $("self_reported").checked = slips.some((slip) => slip.self_reported);
   $("json").value = JSON.stringify(record, null, 2);
+  jsonEdited = false;
+}
+
+let jsonEdited = false;  // whether the JSON was changed after the form was
+
+// The form was changed by hand: the JSON below it follows, so that a check never runs on what it said before.
+function formEdited() {
+  $("json").value = JSON.stringify(readForm(), null, 2);
+  jsonEdited = false;
 }
 
 function readForm() {
@@ -151,8 +161,9 @@ function readForm() {
   };
   const base = safeJson($("json").value);
   if (base) {
-    record.worker = { ...base.worker, name: record.worker.name };
-    record.employer = { ...base.employer, name: record.employer.name };
+    // Phone, address and the person in charge have no box in the form. They stay only with the name they came with.
+    if (base.worker?.name === record.worker.name) record.worker = { ...base.worker };
+    if (base.employer?.name === record.employer.name) record.employer = { ...base.employer };
   }
   if ($("gross_pay").value !== "") {
     record.payslips = [{ period, gross_pay: Number($("gross_pay").value), self_reported: $("self_reported").checked }];
@@ -374,8 +385,9 @@ function renderResult(view, target = $("result"), scroll = true) {
   for (const [key, title] of [["violations", "section.violations"], ["needs_human", "section.needs_human"], ["notes", "section.notes"]]) {
     if (view[key].length) parts.push(section(id(key), tr(title), ...view[key].map((item, i) => findingCard(item, i))));
   }
-  if (!view.violations.length && !view.needs_human.length) parts.push(section(id("violations"), tr("section.violations"), el("p", { text: tr("summary.none") })));
   const claim = view.claim;
+  if (claim.agreed_unpaid) parts.unshift(section(id("agreed"), tr("claim.shortfall"), el("p", {}, ...linkLaws(claim.agreed_unpaid))));
+  else if (!view.violations.length && !view.needs_human.length) parts.push(section(id("violations"), tr("section.violations"), el("p", { text: tr("summary.none") })));
   if (claim.complete) {
     const rows = claim.lines.map((l) => el("tr", {}, el("td", {}, ...linkLaws(l.text)), el("td", { class: "num", text: `${l.amount} ${tr("label.ntd")}` })));
     rows.push(el("tr", { class: "total" }, el("td", { text: tr("claim.required") }), el("td", { class: "num", text: `${claim.required} ${tr("label.ntd")}` })));
@@ -384,7 +396,8 @@ function renderResult(view, target = $("result"), scroll = true) {
     parts.push(section(id("claim"), tr("section.claim"), el("table", { class: "calc" }, ...rows),
       claim.possible_extra ? el("p", { class: "hint", text: `${claim.possible_label}：${claim.possible_extra} ${tr("label.ntd")}` }) : null,
       claim.settled_message ? el("p", { text: claim.settled_message }) : null,
-      el("p", { class: "hint" }, ...linkLaws(claim.rate_note))));
+      el("p", { class: "hint" }, ...linkLaws(claim.rate_note)),
+      claim.comp_leave ? el("p", { class: "hint" }, ...linkLaws(claim.comp_leave)) : null));
   } else {
     parts.push(section(id("claim"), tr("section.claim"), el("p", { text: claim.message })));
   }
@@ -416,10 +429,10 @@ let checked = null;  // the record behind the result on the page
 
 async function runCheck() {
   if ($("check").disabled) return;
-  const details = $("json").closest("details");
-  const record = details.open ? safeJson($("json").value) : readForm();
+  const fromJson = jsonEdited && $("json").closest("details").open;
+  const record = fromJson ? safeJson($("json").value) : readForm();
   if (!record) return showErrors(["JSON"]);
-  const problems = details.open ? [] : formProblems();
+  const problems = fromJson ? [] : formProblems();
   if (problems.length) return showErrors(problems);
   // With no shift there is nothing to check; an empty result would read as "no problem found".
   if (!record.shifts?.length) return showErrors([tr("ui.check.no_shifts")]);
@@ -459,8 +472,8 @@ function applyDraft(draft) {
   record.shifts = [...record.shifts, ...draft.shifts
     .map((s) => ({ ...s, start: s.start.slice(0, 5), end: s.end.slice(0, 5), break_minutes: s.break_minutes ?? 0 }))
     .filter((s) => !known.has(`${s.date} ${s.start} ${s.end}`))];
-  if (draft.worker_name) record.worker.name = draft.worker_name;
-  if (draft.employer_name) record.employer.name = draft.employer_name;
+  if (draft.worker_name && draft.worker_name !== record.worker.name) record.worker = { name: draft.worker_name };
+  if (draft.employer_name && draft.employer_name !== record.employer.name) record.employer = { name: draft.employer_name };
   if (draft.hourly_wage) { record.employment.pay_basis = "hourly"; record.employment.agreed_wage = draft.hourly_wage; }
   else if (draft.monthly_wage) { record.employment.pay_basis = "monthly"; record.employment.agreed_wage = draft.monthly_wage; }
   // The period widens to hold every shift and pay period so far: a second photo may be the second half.
@@ -473,8 +486,15 @@ function applyDraft(draft) {
 }
 
 function draftStatus(lead, draft) {
-  const notes = [...(draft.shifts.length ? [] : [tr("ui.upload.no_shifts")]), ...(draft.year_adjusted ? [tr("ui.upload.year_adjusted")] : [])];
-  return [lead, ...notes, ...draft.unreadable].filter(Boolean).join(" ");
+  const written = draft.unreadable.slice(0, draft.unreadable.length - draft.missed.length);  // by the model, as it read them
+  return [
+    lead,
+    draft.shifts.length ? "" : tr("ui.upload.no_shifts"),
+    draft.shifts.some((s) => s.break_minutes == null) ? tr("ui.upload.no_break") : "",
+    draft.year_adjusted ? tr("ui.upload.year_adjusted") : "",
+    ...written,
+    ...draft.missed.map(({ key, ...parts }) => tr(key, parts)),
+  ].filter(Boolean).join(" ");
 }
 
 function localDate() {
@@ -499,21 +519,23 @@ function decodeBase64Url(input) {
 
 async function loadLineLink() {
   if (!location.hash.startsWith("#line=")) return;
-  const encoded = location.hash.slice("#line=".length);
-  history.replaceState(null, "", location.pathname + location.search);
-  const text = decodeBase64Url(encoded);
-  if (text === null) { $("upload-status").textContent = tr("ui.line.bad_link"); return; }
+  const text = decodeBase64Url(location.hash.slice("#line=".length));
+  // The schedule leaves the address once it is in the form or can never be. Until then a reload can try again.
+  const clearAddress = () => history.replaceState(null, "", location.pathname + location.search);
+  if (text === null) { clearAddress(); $("upload-status").textContent = tr("ui.line.bad_link"); return; }
   try {
     const response = await fetch(`/api/draft?today=${encodeURIComponent(localDate())}`, {
       method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: text,
     });
+    if (response.status >= 500) { $("upload-status").textContent = tr("ui.line.not_loaded"); return; }
+    clearAddress();
     if (!response.ok) { $("upload-status").textContent = tr("ui.line.bad_link"); return; }
     const draft = await response.json();
     applyDraft(draft);
     $("upload-status").textContent = draftStatus(tr("ui.line.loaded"), draft);
     $("upload-card").scrollIntoView({ behavior: "smooth" });
   } catch {
-    $("upload-status").textContent = tr("ui.line.bad_link");
+    $("upload-status").textContent = tr(location.hash ? "ui.line.not_loaded" : "ui.line.bad_link");
   }
 }
 
@@ -566,7 +588,11 @@ async function init() {
   };
   $("sample").addEventListener("click", () => loadSample(meta.sample));
   $("sample-new-year").addEventListener("click", () => loadSample(meta.sample_new_year));
-  $("form-mode").addEventListener("input", (e) => e.target.removeAttribute("aria-invalid"));
+  $("form-mode").addEventListener("input", (e) => {
+    e.target.removeAttribute("aria-invalid");
+    if (e.target === $("json")) jsonEdited = true;
+    else if (e.target !== $("photo")) formEdited();
+  });
   $("add-shift").addEventListener("click", () => $("shift-rows").append(shiftRow()));
   $("check").addEventListener("click", runCheck);
   $("extract").addEventListener("click", runExtract);
