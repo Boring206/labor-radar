@@ -13,7 +13,7 @@ from itertools import pairwise
 
 from labor_radar import fmt
 from labor_radar.i18n import Text
-from labor_radar.model import NTD, WEEKDAYS, Answer, PayBasis, ShiftSystem
+from labor_radar.model import NTD, WEEKDAYS, Answer, PayBasis, Shift, ShiftSystem
 from labor_radar.rules import holidays, law, minimum_wage
 from labor_radar.rules.core import Calc, Finding, Gate, Rule, Verdict
 from labor_radar.rules.ledger import (
@@ -233,13 +233,28 @@ def check_quarterly_overtime(ledger: Ledger) -> Iterator[Finding]:
             )
 
 
+def _stretches(ledger: Ledger) -> list[Shift]:
+    """The shifts in order, with rows that meet end to start joined: a night shift is often written as one row
+    before midnight and one after."""
+    joined: list[Shift] = []
+    for shift in sorted(ledger.record.shifts, key=lambda s: s.start):
+        if joined and joined[-1].end == shift.start:
+            last = joined.pop()
+            shift = Shift(last.start, shift.end, last.break_minutes + shift.break_minutes)
+        joined.append(shift)
+    return joined
+
+
 def check_shift_rest(ledger: Ledger) -> Iterator[Finding]:
     """The variant text depends on the answer: only "rotating" lets it say §34 applies."""
     rotating = ledger.employment.shift_system is ShiftSystem.ROTATING
-    shifts = sorted(ledger.record.shifts, key=lambda s: s.start)
-    for before, after in pairwise(shifts):
-        if after.workday == before.workday or after.clock == before.clock:
-            continue
+    stretches = _stretches(ledger)
+    hours: dict[date, list[tuple[str, str]]] = {}
+    for shift in stretches:
+        hours.setdefault(shift.workday, []).append(shift.clock)
+    for before, after in pairwise(stretches):
+        if after.workday == before.workday or hours[after.workday] == hours[before.workday]:
+            continue  # the same hours on both days, in one part or several, are not a change of shift
         rest = after.start - before.end
         if rest < MIN_REST:
             variant = "under_8" if rest < MIN_REST_ANNOUNCED else "under_11"
@@ -257,7 +272,7 @@ def check_rest_break(ledger: Ledger) -> Iterator[Finding]:
     give 30 minutes after every 4 hours is needs_human (it may have been split or timed in
     ways the record does not show). Anything longer is not judged."""
     no_break, short = [], []
-    for shift in ledger.record.shifts:
+    for shift in _stretches(ledger):
         span = int((shift.end - shift.start).total_seconds()) // 60
         worked = span - shift.break_minutes
         if worked <= MAX_STRETCH_MINUTES:
@@ -267,16 +282,20 @@ def check_rest_break(ledger: Ledger) -> Iterator[Finding]:
             no_break.append(shift)
         elif shift.break_minutes < breaks_needed * MIN_BREAK_MINUTES:
             short.append(shift)
+
+    def days(shifts: list[Shift]) -> tuple[date, ...]:
+        return tuple(dict.fromkeys(s.workday for s in shifts))
+
     if no_break:
         yield Finding(
-            "rest_break", Verdict.VIOLATION, "no_break", tuple(s.workday for s in no_break),
-            {"count": len(no_break), "dates": fmt.days(s.workday for s in no_break),
+            "rest_break", Verdict.VIOLATION, "no_break", days(no_break),
+            {"count": len(days(no_break)), "dates": fmt.days(days(no_break)),
              "longest": fmt.hours(max(s.hours for s in no_break))},
         )
     if short:
         yield Finding(
-            "rest_break", Verdict.NEEDS_HUMAN, "short_break", tuple(s.workday for s in short),
-            {"count": len(short), "dates": fmt.days(s.workday for s in short)},
+            "rest_break", Verdict.NEEDS_HUMAN, "short_break", days(short),
+            {"count": len(days(short)), "dates": fmt.days(days(short))},
         )
 
 

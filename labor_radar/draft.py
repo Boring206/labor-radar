@@ -10,6 +10,8 @@ from datetime import date, time, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from labor_radar.i18n import REFERENCE, t
+
 PROMPT = """你是資料轉錄員。圖片是台灣打工族的班表、打卡紀錄或薪資單。
 只轉錄圖片上看得到的資料，不要推測、不要計算、不要判斷是否違法。
 - 每一筆上班紀錄輸出一個 shift：start/end 用 24 小時制 HH:MM。
@@ -75,6 +77,9 @@ class Draft(BaseModel):
     pay_period_start: date | None = None
     pay_period_end: date | None = None
     unreadable: list[str] = []
+    missed: list[dict[str, str]] = []
+    """The lines of `unreadable` written here and not by the model, last in it: a message key and its parts, so the
+    page can say them in the worker's language."""
     year_adjusted: bool = False
 
 
@@ -162,6 +167,7 @@ def parse_draft(text: str, today: date) -> Draft:
     periods = ("pay_period_start", "pay_period_end")
     days, guessed = place_in_time([read_date(i.get("date")) for i in items] + [read_date(raw.get(f)) for f in periods], today)
     unreadable = [str(note) for note in raw.get("unreadable") or []]
+    missed: list[dict[str, str]] = []
     shifts = []
     for item, day in zip(items, days):
         try:
@@ -170,15 +176,17 @@ def parse_draft(text: str, today: date) -> Draft:
             shifts.append(DraftShift(date=day, start=read_time(item.get("start")), end=read_time(item.get("end")),
                                      break_minutes=item.get("break_minutes")))
         except (ValueError, ValidationError):
-            unreadable.append(f"讀不出這筆班次，請手動補上：{item.get('date') or '?'} {item.get('start') or '?'}–{item.get('end') or '?'}")
+            parts = {field: str(item.get(field) or "?") for field in ("date", "start", "end")}
+            missed.append({"key": "ui.missed.shift", **parts})
     period = dict(zip(periods, days[len(items):]))
     for field in periods:
         if raw.get(field) and period[field] is None:
-            unreadable.append(f"讀不出薪資期間的日期：{raw[field]}")
+            missed.append({"key": "ui.missed.period", "text": str(raw[field])})
+    unreadable += [t(REFERENCE, m["key"], **{k: v for k, v in m.items() if k != "key"}) for m in missed]
     try:
         # A wage of 0 is the model's way of writing one it could not find.
         unprinted = {field: None for field in ("hourly_wage", "monthly_wage") if raw.get(field) == 0}
-        return Draft.model_validate({**raw, **period, **unprinted, "shifts": shifts, "unreadable": unreadable,
+        return Draft.model_validate({**raw, **period, **unprinted, "shifts": shifts, "unreadable": unreadable, "missed": missed,
                                      "year_adjusted": guessed})
     except ValidationError as error:
         raise ExtractionError(f"Gemini output did not match the schema: {error.error_count()} problems") from None

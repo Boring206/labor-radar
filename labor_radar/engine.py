@@ -41,7 +41,13 @@ class Claim:
     def shortfall(self) -> NTD | None:
         if self.required is None or self.paid is None:
             return None
-        return NTD(max(Fraction(0), self.required - self.paid))
+        gap = self.required - self.paid
+        return NTD(gap if gap >= 1 else Fraction(0))  # wages are paid in whole dollars
+
+    @property
+    def agreed_unpaid(self) -> bool:
+        """The payslip is below the agreed wage itself, before anything the law adds (§22 II)."""
+        return self.base is not None and self.paid is not None and self.base.amount - self.paid >= 1
 
     @property
     def possible_extra(self) -> NTD:

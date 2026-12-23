@@ -1,0 +1,178 @@
+"""Problems found when the whole tool was read once more before the finals (2026-12-23). Each test is one thing
+a worker would have been told wrongly."""
+
+import json
+import re
+
+from conftest import agent_case, found, make, run
+
+from labor_radar import paperwork, report
+from labor_radar.agent.llm import ScriptedLLM, Step
+from labor_radar.agent.loop import run_turn
+from labor_radar.i18n import CATALOGS
+from labor_radar.rules.core import Verdict
+
+MONDAY, WEEK = "2026-10-12", ("2026-10-12", "2026-10-18")
+
+
+# ---------- what the model may see before the worker confirms ----------
+
+def test_before_the_worker_confirms_the_model_is_never_told_what_the_engine_found(sample):
+    """The deck, the README and the video all say so. The question cards do show the worker the amount."""
+    case = agent_case(sample, shift_system="unknown", relationship="unknown")
+    llm = ScriptedLLM([Step.calling(("next_questions", {})), Step.saying("請點選下面的答案。")])
+    result = run_turn(case, "請幫我看", llm, "zh-TW")
+    shown = [q["what_changes"] for q in result.questions["questions"]]
+    assert any(re.search(r"\d", text) for text in shown), "the card for the worker still names the amount"
+    sent = json.dumps([[r.system, r.contents] for r in llm.requests], ensure_ascii=False, default=str)
+    assert "what_changes" not in sent
+    assert not [text for text in shown if text in sent]
+    assert "1,856" not in sent and "1856" not in sent
+
+
+# ---------- the amount ----------
+
+def test_wages_rounded_down_to_the_dollar_are_paid_in_full():
+    # 9.33 hours × 196 = 1,829.33
+    record = make([(MONDAY, "08:00", "12:40"), ("2026-10-13", "08:00", "12:40")], *WEEK, wage=196, payslip=1829)
+    assessment = run(record)
+    assert assessment.claim.required > 1829
+    assert assessment.claim.shortfall == 0
+    assert "請求金額：0 元" not in paperwork.mediation_draft(assessment)
+
+
+def test_a_whole_dollar_short_is_still_short():
+    record = make([(MONDAY, "08:00", "12:00")], *WEEK, wage=200, payslip=799)
+    assert run(record).claim.shortfall == 1
+
+
+def test_without_a_payslip_the_result_does_not_say_the_worker_was_paid_enough():
+    view = report.render(run(make([(MONDAY, "08:00", "12:00")], *WEEK)))
+    assert view["claim"]["settled"]
+    assert "你提供的薪資" not in view["claim"]["settled_message"]
+    assert "約定" in view["claim"]["settled_message"] and "實際" in view["claim"]["settled_message"]
+
+
+def test_amounts_waiting_for_a_person_are_named_where_the_result_says_nothing_is_owed():
+    record = make([(MONDAY, "08:00", "20:00", 60)], *WEEK, wage=100, relationship="contractor")
+    view = report.render(run(record))
+    assert view["claim"]["settled"] and view["claim"]["possible_extra"]
+    assert view["claim"]["possible_extra"] in view["claim"]["settled_message"]
+
+
+def test_a_real_payslip_that_covers_everything_keeps_the_plain_answer():
+    view = report.render(run(make([(MONDAY, "08:00", "12:00")], *WEEK, payslip=800)))
+    assert view["claim"]["settled_message"] == CATALOGS["zh-TW"]["claim.settled"]
+
+
+def test_pay_below_the_agreed_wage_is_named_in_the_report_and_in_the_draft():
+    assessment = run(make([(MONDAY, "08:00", "12:00")], *WEEK, wage=196, payslip=100))
+    view = report.render(assessment)
+    assert view["claim"]["shortfall"] == "684" and not view["violations"]
+    assert "第 22 條" in view["claim"]["agreed_unpaid"] and "784" in view["claim"]["agreed_unpaid"]
+    draft = view["mediation_draft"]
+    story = draft[draft.index("四、勞資爭議發生經過"):draft.index("五、請求調解事項")]
+    assert "第 22 條第 2 項" in story and "784" in story and "＿" not in story
+
+
+def test_pay_that_reaches_the_agreed_wage_says_nothing_about_it(sample):
+    assert report.render(run(sample))["claim"]["agreed_unpaid"] is None
+
+
+# ---------- the draft ----------
+
+def test_a_holiday_wage_still_to_be_confirmed_is_not_given_up_in_the_draft():
+    # 國慶日 2026-10-10 is a Saturday; nobody worked that day.
+    text = "\n".join(paperwork.disputes(run(make([("2026-10-09", "08:00", "12:00")], "2026-10-05", "2026-10-11"))))
+    holiday = text[text.index("國定假日工資"):]
+    assert "不影響請求金額" not in holiday and "請求金額會增加" in holiday
+
+
+def test_the_draft_names_the_current_form_and_no_address_that_expires(sample):
+    draft = paperwork.mediation_draft(run(sample))
+    assert "115.10.29" in draft and "1150513" not in draft
+    assert paperwork.FORM_PAGE in draft and ".pdf" not in draft.splitlines()[1]
+
+
+# ---------- shifts written in two rows ----------
+
+def test_one_night_shift_written_in_two_rows_is_not_a_zero_hour_rest():
+    record = make([(MONDAY, "18:00", "00:00", 30), ("2026-10-13", "00:00", "03:00")], *WEEK)
+    assert not found(run(record), "shift_rest")
+
+
+def test_the_rest_after_a_shift_in_two_rows_is_counted_from_its_real_end():
+    record = make([(MONDAY, "18:00", "00:00", 30), ("2026-10-13", "00:00", "03:00"), ("2026-10-13", "10:00", "14:00")], *WEEK)
+    [finding] = found(run(record), "shift_rest", Verdict.VIOLATION)
+    assert finding.params["rest"] == "7"
+
+
+def test_the_same_two_parts_every_day_are_one_unchanged_shift():
+    # §34 II is about a change of shift. 06:00-10:00 and 17:00-21:00 on both days is no change.
+    split = [(d, a, b) for d in (MONDAY, "2026-10-13") for a, b in (("06:00", "10:00"), ("17:00", "21:00"))]
+    assert not found(run(make(split, *WEEK, shift_system="rotating")), "shift_rest")
+    moved = [*split[:2], ("2026-10-13", "05:00", "09:00")]
+    [finding] = found(run(make(moved, *WEEK, shift_system="rotating")), "shift_rest", Verdict.VIOLATION)
+    assert finding.params["rest"].startswith("8")
+
+
+def test_two_rows_back_to_back_without_a_break_are_one_long_stretch():
+    record = make([(MONDAY, "09:00", "13:00"), (MONDAY, "13:00", "17:00")], *WEEK, shift_system="fixed")
+    [finding] = found(run(record), "rest_break", Verdict.VIOLATION)
+    assert finding.params["longest"] == "8"
+
+
+def test_a_gap_between_two_rows_is_a_break():
+    assert not found(run(make([(MONDAY, "09:00", "13:00"), (MONDAY, "14:00", "18:00")], *WEEK)), "rest_break")
+
+
+def test_two_long_shifts_on_one_day_are_one_day():
+    record = make([(MONDAY, "06:00", "11:00"), (MONDAY, "12:00", "17:00")], *WEEK, shift_system="fixed")
+    [finding] = found(run(record), "rest_break", Verdict.VIOLATION)
+    assert finding.params["count"] == 1 and finding.params["dates"] == MONDAY
+
+
+# ---------- the wording ----------
+
+def test_every_language_explains_the_monthly_rate_and_the_time_off_option():
+    for code, texts in CATALOGS.items():
+        assert "÷ 30 ÷ 8" in texts["claim.rate_note"], code
+        assert "32-1" in texts["claim.comp_leave"], code
+
+
+def test_time_off_instead_of_pay_is_mentioned_only_when_overtime_is_part_of_the_amount():
+    overtime = report.render(run(make([(MONDAY, "08:00", "20:00", 60)], *WEEK)))
+    assert "補休" in overtime["claim"]["comp_leave"]
+    assert report.render(run(make([(MONDAY, "08:00", "12:00")], *WEEK, wage=150)))["claim"]["comp_leave"] is None
+
+
+def test_the_overtime_limits_name_the_disaster_exception_and_flexible_hours_are_not_called_overtime():
+    texts = CATALOGS["zh-TW"]
+    for key in ("rule.daily_hours_cap.over_12", "rule.monthly_overtime_cap.over_54"):
+        assert "第 32 條第 4 項" in texts[key]
+    assert "變形工時" in texts["rule.regular_hours.over_8"]
+
+
+def test_the_responsibility_system_is_said_to_affect_public_holidays_not_annual_leave():
+    # §84-1 sets aside §37 (國定假日), not §38 (特休).
+    assert "lễ quốc gia" in CATALOGS["vi"]["gate.responsibility_system"]
+    assert "hari libur nasional" in CATALOGS["id"]["gate.responsibility_system"]
+    assert "นักขัตฤกษ์" in CATALOGS["th"]["gate.responsibility_system"]
+
+
+def test_a_line_that_could_not_be_read_comes_with_what_the_page_needs_to_say_it_in_any_language():
+    from datetime import date
+
+    from labor_radar.draft import parse_draft
+
+    draft = parse_draft(json.dumps({
+        "document_type": "schedule", "unreadable": ["右下角被手指擋住"],
+        "shifts": [{"date": "10-07", "start": "?", "end": "22:00"}, {"date": "10-08", "start": "09:00", "end": "18:00"}],
+        "pay_period_start": "十月",
+    }), date(2026, 10, 20))
+    assert draft.missed == [{"key": "ui.missed.shift", "date": "10-07", "start": "?", "end": "22:00"},
+                            {"key": "ui.missed.period", "text": "十月"}]
+    assert len(draft.unreadable) == 3 and draft.unreadable[0] == "右下角被手指擋住"
+    for code, texts in CATALOGS.items():
+        assert {"date", "start", "end"} <= set(re.findall(r"{(\w+)}", texts["ui.missed.shift"])), code
+        assert "{text}" in texts["ui.missed.period"], code
