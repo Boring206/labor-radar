@@ -2,10 +2,13 @@
 is kept: no record, name, amount, free text, address or time of a single event."""
 
 import json
+import logging
 import os
 import threading
 from datetime import date
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 UNDERSTOOD = ("clear", "partly", "unclear")
 STUCK = ("hours", "wage", "holiday", "result", "next_step", "none")
@@ -47,7 +50,10 @@ class Store:
     def _save(self) -> None:
         if self._path is None:
             return
-        self._path.parent.mkdir(parents=True, exist_ok=True)
         partial = self._path.with_suffix(".tmp")
-        partial.write_text(json.dumps(self._counts), encoding="utf-8")
-        os.replace(partial, self._path)
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            partial.write_text(json.dumps(self._counts), encoding="utf-8")
+            os.replace(partial, self._path)
+        except OSError as error:  # a full disk or a locked file must not cost the worker their result
+            log.warning("could not save the trial counts: %s", error)

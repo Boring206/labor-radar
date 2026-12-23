@@ -71,9 +71,11 @@ def _assess(record: dict):
 
 
 @app.post("/api/check")
-def check(record: dict = Body(...), lang: str = Query(REFERENCE)) -> dict:
+def check(record: dict = Body(...), lang: str = Query(REFERENCE), count: bool = Query(True)) -> dict:
+    """`count=false` is the page asking for the same check again in another language."""
     view = report.render(_assess(record), lang)
-    STATS.count_check()
+    if count:
+        STATS.count_check()
     return view
 
 
@@ -118,8 +120,9 @@ async def draft(request: Request, today: date | None = Query(None)) -> dict:
 
 
 @app.post("/api/extract")
-async def extract(file: UploadFile = File(...)) -> dict:
-    data = await file.read()
+def extract(file: UploadFile = File(...)) -> dict:
+    # Not async: reading a photo waits on Gemini for seconds, and must not hold up everyone else's requests.
+    data = file.file.read(extraction.MAX_BYTES + 1)
     try:
         draft = extraction.extract(data, file.content_type or "", date.today())
     except extraction.ExtractionError as error:

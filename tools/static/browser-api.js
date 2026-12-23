@@ -13,17 +13,34 @@
   };
   const realFetch = window.fetch.bind(window);
   const workerUrl = new URL("static/engine-worker.js", SITE);
-  const worker = new Worker(URL.createObjectURL(new Blob([`import "${workerUrl}";`], { type: "text/javascript" })), { type: "module" });
+  const workerSource = URL.createObjectURL(new Blob([`import "${workerUrl}";`], { type: "text/javascript" }));
   const pending = new Map();
+  let worker = null;
   let ready = false;
   let nextId = 0;
 
-  worker.onmessage = ({ data }) => {
-    if (data.ready) ready = true;
-    const settle = pending.get(data.id);
-    if (settle) { pending.delete(data.id); settle(data); }
+  // A download that fails on a weak connection leaves a worker that can never answer: whoever is waiting is
+  // told now, and the next check starts a fresh one.
+  const giveUp = (error) => {
+    worker?.terminate();
+    worker = null;
+    ready = false;
+    for (const settle of pending.values()) settle({ error });
+    pending.clear();
   };
+  const startWorker = () => {
+    worker = new Worker(workerSource, { type: "module" });
+    worker.onerror = (event) => giveUp(event.message || "the check engine could not be loaded");
+    worker.onmessage = ({ data }) => {
+      if (data.broken) return giveUp(data.broken);
+      if (data.ready) ready = true;
+      const settle = pending.get(data.id);
+      if (settle) { pending.delete(data.id); settle(data); }
+    };
+  };
+  startWorker();
   const askWorker = (payload) => new Promise((settle) => {
+    if (!worker) startWorker();
     const id = ++nextId;
     pending.set(id, settle);
     worker.postMessage({ id, ...payload });
@@ -91,7 +108,7 @@
       done();
       if (answer.error) return respond(503, { detail: [answer.error] });
       const out = JSON.parse(answer.out);
-      if (path === "/api/check" && out.status === 200) {
+      if (path === "/api/check" && out.status === 200 && url.searchParams.get("count") !== "false") {
         const meta = await getMeta();
         if (meta?.stats_url) sendEvent(meta.stats_url, { event: "check" });
       }
