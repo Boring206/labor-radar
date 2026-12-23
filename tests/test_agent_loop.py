@@ -77,14 +77,13 @@ def test_the_worker_talks_and_the_agent_asks_only_what_matters():
 
 
 def test_the_amount_a_question_could_change_is_for_the_chips_not_for_the_reply():
-    def quote_the_spread(request):
-        [amount] = re.findall(r"最多差 ([\d,]+) 元", json.dumps(request.contents[-1], ensure_ascii=False))
-        return Step.saying(f"答案不同，金額最多差 {amount} 元。")
+    def turn(reply):
+        llm = ScriptedLLM([opening_facts(), set_facts(fact("employment.shift_system", "flexible", "老闆每週排班")),
+                           Step.calling(("next_questions", {})), Step.saying(reply), Step.saying("你和老闆是受僱關係嗎？")])
+        return run_turn(Case(), OPENING, llm, "zh-TW")
 
-    llm = ScriptedLLM([opening_facts(), set_facts(fact("employment.shift_system", "flexible", "老闆每週排班")),
-                       Step.calling(("next_questions", {})), quote_the_spread,
-                       Step.saying("你和老闆是受僱關係嗎？")])
-    result = run_turn(Case(), OPENING, llm, "zh-TW")
+    [amount] = re.findall(r"最多差 ([\d,]+) 元", turn("你和老闆是受僱關係嗎？").questions["questions"][0]["what_changes"])
+    result = turn(f"答案不同，金額最多差 {amount} 元。")
     assert result.phase is Phase.CLARIFY
     assert result.reply == "你和老闆是受僱關係嗎？"
 
