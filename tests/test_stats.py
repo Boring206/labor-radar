@@ -84,3 +84,18 @@ def test_a_missing_or_damaged_file_starts_from_zero(tmp_path):
     damaged.write_text("{not json", encoding="utf-8")
     assert stats.Store(damaged).snapshot()["checks"] == 0
     assert stats.Store(tmp_path / "absent.json").snapshot()["checks"] == 0
+
+
+def test_reading_the_same_check_in_another_language_is_not_counted_again(sample):
+    client.post("/api/check", json=sample)
+    again = client.post("/api/check?lang=th&count=false", json=sample)
+    assert again.status_code == 200 and again.json()["lang"] == "th"
+    assert client.get("/api/stats").json()["checks"] == 1
+
+
+def test_a_count_that_cannot_be_saved_does_not_cost_the_worker_the_result(tmp_path, monkeypatch, sample):
+    blocked = tmp_path / "a_file"
+    blocked.write_text("", encoding="utf-8")
+    monkeypatch.setattr(web, "STATS", stats.Store(blocked / "stats.json"))
+    assert client.post("/api/check", json=sample).status_code == 200
+    assert client.get("/api/stats").json()["checks"] == 1
