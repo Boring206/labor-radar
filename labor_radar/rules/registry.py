@@ -357,8 +357,12 @@ def check_holiday_pay(ledger: Ledger) -> Iterator[Finding]:
         if d.day in straddled:
             continue
         params = {"date": fmt.day(d.day), "hours": fmt.hours(d.hours)}
-        if d.kind is DayKind.HOLIDAY:
-            yield Finding("holiday_pay", Verdict.VIOLATION, "worked", (d.day,),
+        if d.holiday is not None and not d.holiday.voters_only:
+            # On a 休息日 or 例假 the holiday moves to another day (施行細則 §23-1), and which day that was is unknown.
+            verdict, variant = (
+                (Verdict.NEEDS_HUMAN, "worked_short_week") if d.short_cycle else (Verdict.VIOLATION, "worked")
+            )
+            yield Finding("holiday_pay", verdict, variant, (d.day,),
                           params | {"holiday": d.holiday.name}, (_holiday_extra(ledger, d),))
         elif d.kind is DayKind.NORMAL and d.holiday is not None and d.holiday.voters_only:
             within, rate = min(d.hours, NORMAL_DAY_HOURS), ledger.hourly_rate(d)

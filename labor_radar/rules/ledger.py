@@ -3,8 +3,8 @@
 A shift belongs to the day it starts. Days are grouped into 7-day cycles starting on
 `week_start` (施行細則 §22-3: 以每七日為一週期，依曆計算); the start is agreed by the
 parties, so when the worker does not know it the engine builds one ledger per weekday.
-§36 I requires two rest days per cycle; when fewer were taken, the shortest worked days
-are the ones treated as 休息日/例假 worked, which gives the smallest legal premium.
+§36 I requires two rest days per cycle; when fewer were taken, the shortest worked day
+is treated as the 休息日, which gives the smallest legal premium, and the next shortest as the 例假.
 """
 
 from collections import defaultdict
@@ -40,6 +40,8 @@ class Day:
     kind: DayKind
     holiday: Holiday | None
     minimum: MinimumWage | None
+    short_cycle: bool
+    """Its 7-day cycle had fewer than two days off, so any worked day in it may be the 休息日 or 例假."""
 
     @cached_property
     def hours(self) -> Hours:
@@ -150,18 +152,23 @@ def build(record: WorkRecord, week_start: int | None = None) -> Ledger:
     def hours_on(day: date) -> Fraction:
         return sum((s.hours for s in shifts_by_day[day]), Fraction(0))
 
+    short_cycles: set[date] = set()
     cycle_starts = sorted({_cycle_start(d, week_start) for d in kinds})
     for start in cycle_starts:
         cycle = [start + timedelta(days=i) for i in range(7)]
         known = [d for d in cycle if d in kinds]
         rest_taken = sum(1 for d in known if kinds[d] is DayKind.OFF) + (7 - len(known))
         missing = max(0, REST_DAYS_PER_CYCLE - rest_taken)
-        candidates = sorted(
-            (d for d in known if kinds[d] is not DayKind.OFF),
-            key=lambda d: (kinds[d] is DayKind.HOLIDAY, hours_on(d), d),
-        )
-        for day, kind in zip(candidates[:missing], (DayKind.REST_DAY, DayKind.REGULAR_LEAVE), strict=False):
-            kinds[day] = kind
+        if not missing:
+            continue
+        short_cycles.update(known)
+        worked = [d for d in known if kinds[d] is not DayKind.OFF]
+        rest_day = min(worked, key=lambda d: (hours_on(d), kinds[d] is DayKind.HOLIDAY, d))
+        worked.remove(rest_day)
+        if missing == REST_DAYS_PER_CYCLE:
+            regular_leave = min(worked, key=lambda d: (kinds[d] is DayKind.HOLIDAY, hours_on(d), d))
+            kinds[regular_leave] = DayKind.REGULAR_LEAVE
+        kinds[rest_day] = DayKind.REST_DAY
 
     days = tuple(
         Day(
@@ -170,6 +177,7 @@ def build(record: WorkRecord, week_start: int | None = None) -> Ledger:
             kind=kind,
             holiday=holidays.on(day),
             minimum=minimum_wage.in_force_on(day),
+            short_cycle=day in short_cycles,
         )
         for day, kind in kinds.items()
     )
