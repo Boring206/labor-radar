@@ -375,6 +375,21 @@ def test_worked_regular_leave_pay_needs_a_human():
     assert a.claim.possible_extra == 4 * 200
 
 
+# 勞動2字第1010090930號函：例假「工作時間超過 8 小時部分…仍應依同法第 24 條第 1 款及第 2 款規定計給延時工資」。
+# 那天不是例假的話，超過 8 小時也是加班，所以兩種情形都欠這筆錢。
+@pytest.mark.parametrize("pay, per_day", [
+    ({"wage": 200}, 2 * 200 * Fraction(1, 3)),
+    ({"pay_basis": "monthly", "agreed_wage": 36000}, 2 * 150 * Fraction(4, 3)),
+])
+def test_hours_past_eight_on_a_worked_regular_leave_day_are_still_overtime(pay, per_day):
+    shifts = [(d, "08:00", "19:00", 60) for d in NEXT_WEEK]
+    a = run(make(shifts, "2026-10-01", "2026-10-31", **pay))
+    overtime = found(a, "overtime_pay", Verdict.VIOLATION)
+    [leave] = found(a, "regular_leave", Verdict.NEEDS_HUMAN)
+    assert leave.dates[0] in [f.dates[0] for f in overtime]
+    assert sum(f.amount for f in overtime) == 6 * per_day
+
+
 # 勞動基準法第35條：繼續工作四小時，至少應有三十分鐘之休息
 def test_more_than_four_hours_without_a_break_is_a_violation():
     a = run(make([(MON, "17:00", "22:00"), (WED, "17:00", "23:00")], MON, SUN, shift_system="flexible"))
