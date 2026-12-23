@@ -143,7 +143,7 @@ def check_regular_hours(ledger: Ledger) -> Iterator[Finding]:
 def check_overtime_pay(ledger: Ledger) -> Iterator[Finding]:
     monthly = ledger.employment.pay_basis is PayBasis.MONTHLY
     for d in ledger.worked_days():
-        if d.kind not in (DayKind.NORMAL, DayKind.HOLIDAY) or d.hours <= NORMAL_DAY_HOURS:
+        if d.kind is DayKind.REST_DAY or d.hours <= NORMAL_DAY_HOURS:
             continue
         rate = ledger.hourly_rate(d)
         calcs = []
