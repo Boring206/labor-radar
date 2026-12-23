@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>勞權雷達</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./static/style.css?v=24">
+</head>
+<body>
+  <div class="glow" aria-hidden="true"></div>
+  <header>
+    <div class="brand">
+      <h1><svg class="logo" style="color: var(--primary)" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-width="2.5" opacity=".45"/><path d="M20 20 L20 3 A17 17 0 0 1 35 12 Z" fill="var(--primary-pale)"/><circle cx="27" cy="13" r="3" fill="var(--red)"/></svg><span data-i18n="app.title">勞權雷達</span></h1>
+      <span class="brand-en">LABOR RIGHTS RADAR</span>
+    </div>
+    <label class="lang"><span data-i18n="ui.lang"></span>
+      <select id="lang"></select>
+    </label>
+  </header>
+  <div id="draft-banner" class="banner draft" hidden></div>
+  <div class="banner legal" data-i18n="disclaimer.short"></div>
+
+  <nav class="modes" role="tablist">
+    <button id="tab-form" type="button" role="tab" class="mode active" data-mode="form" data-i18n="agent.tab.form"></button>
+    <button id="tab-agent" type="button" role="tab" class="mode" data-mode="agent" data-i18n="agent.tab.agent"></button>
+  </nav>
+
+  <main id="form-mode" class="form-layout">
+    <section class="hero">
+      <div class="outline-text" aria-hidden="true">LABOR RADAR</div>
+      <div class="hero-copy">
+        <p class="eyebrow">LABOR RIGHTS CHECK</p>
+        <h2 class="hero-title" data-i18n="ui.hero.name" data-rich></h2>
+        <p class="hero-slogan" data-i18n="ui.hero.title" data-rich></p>
+        <p class="lead" data-i18n="ui.hero.lead"></p>
+        <div class="hero-cta">
+          <button id="sample" type="button" class="primary" data-i18n="ui.sample"></button>
+          <a class="ghost" href="#upload-card"><span data-i18n="ui.hero.start"></span><span class="arrow" aria-hidden="true">→</span></a>
+        </div>
+        <p class="hint" data-i18n="ui.hero.sample_hint"></p>
+        <div class="hero-sub">
+          <button id="sample-new-year" type="button" class="new-year" data-i18n="ui.sample_new_year"></button>
+        </div>
+        <ul class="hero-facts">
+          <li><b>11</b><span data-i18n="ui.hero.fact_rules"></span></li>
+          <li><b>0</b><span data-i18n="ui.hero.fact_ai"></span></li>
+          <li><b>4</b><span data-i18n="ui.hero.fact_lang"></span></li>
+        </ul>
+      </div>
+      <div class="hero-visual" aria-hidden="true">
+        <div class="radar"><span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span><span class="sweep"></span>
+          <span class="blip b1"></span><span class="blip b2"></span><span class="blip b3"></span></div>
+        <div class="float f1"><i class="dot violation"></i><span data-i18n="rule.minimum_wage.title"></span><b>+484</b></div>
+        <div class="float f2"><i class="dot violation"></i><span data-i18n="rule.holiday_pay.title"></span><b>+1,372</b></div>
+        <div class="float f3"><i class="dot needs_human"></i><span data-i18n="rule.shift_rest.title"></span><em data-i18n="verdict.needs_human"></em></div>
+        <p class="demo-label" data-i18n="ui.hero.demo_label"></p>
+      </div>
+    </section>
+
+    <div class="form-body">
+      <section class="card step" id="upload-card">
+        <header class="step-head"><span class="num">01</span><div><h2 data-i18n="ui.step.upload" data-strip-number></h2><small class="en">UPLOAD</small></div></header>
+        <p class="hint" data-i18n="ui.step.upload_hint"></p>
+        <div class="row upload-row">
+          <input type="file" id="photo" accept="image/*,application/pdf">
+          <button id="extract" type="button" data-i18n="ui.upload.button"></button>
+        </div>
+        <p id="upload-status" class="status"></p>
+        <p class="fine" data-i18n="ui.upload.privacy"></p>
+      </section>
+
+      <section class="card step" id="job-card">
+        <header class="step-head"><span class="num">02</span><div><h2 data-i18n="ui.step.job" data-strip-number></h2><small class="en">YOUR JOB</small></div></header>
+        <div class="grid">
+          <label><span data-i18n="ui.worker_name"></span><input id="worker_name"></label>
+          <label><span data-i18n="ui.employer_name"></span><input id="employer_name"></label>
+          <label><span data-i18n="ui.city"></span><input id="city" placeholder="高雄市"></label>
+          <label><span data-i18n="ui.period_start"></span><input type="date" id="period_start"></label>
+          <label><span data-i18n="ui.period_end"></span><input type="date" id="period_end"></label>
+          <label><span data-i18n="ui.pay_basis"></span>
+            <select id="pay_basis" data-options="ui.pay_basis" data-values="hourly,monthly"></select></label>
+          <label><span data-i18n="ui.agreed_wage"></span><input type="number" id="agreed_wage" min="1"></label>
+          <label class="wide"><span data-i18n="ui.agreed_monthly_hours"></span><input type="number" id="agreed_monthly_hours" min="1" max="744" step="0.5"></label>
+          <label class="wide"><span data-i18n="ui.week_starts_on"></span><select id="week_starts_on"></select></label>
+        </div>
+        <div class="questions">
+          <label><span data-i18n="ui.relationship"></span>
+            <select id="relationship" data-options="ui.relationship" data-values="employee,contractor,unknown"></select></label>
+          <label><span data-i18n="ui.shift_system"></span>
+            <select id="shift_system" data-options="ui.shift_system" data-values="rotating,flexible,fixed,unknown"></select></label>
+          <label><span data-i18n="ui.special_hours"></span>
+            <select id="special_hours_arrangement" data-options="ui.answer" data-values="no,yes,unknown"></select></label>
+          <label><span data-i18n="ui.responsibility_system"></span>
+            <select id="responsibility_system" data-options="ui.answer" data-values="no,yes,unknown"></select></label>
+          <label><span data-i18n="ui.overtime_consent"></span>
+            <select id="overtime_consent" data-options="ui.answer" data-values="unknown,no,yes"></select></label>
+          <label class="check"><input type="checkbox" id="domestic_worker"><span data-i18n="ui.domestic_worker"></span></label>
+        </div>
+      </section>
+
+      <section class="card step" id="shifts-card">
+        <header class="step-head"><span class="num">03</span><div><h2 data-i18n="ui.step.shifts" data-strip-number></h2><small class="en">SHIFTS</small></div></header>
+        <p class="hint" data-i18n="ui.shift.hint"></p>
+        <table class="shifts">
+          <thead><tr>
+            <th data-i18n="ui.shift.date"></th><th data-i18n="ui.shift.start"></th>
+            <th data-i18n="ui.shift.end"></th><th data-i18n="ui.shift.break"></th>
+            <th class="hours" data-i18n="ui.shift.hours"></th><th></th>
+          </tr></thead>
+          <tbody id="shift-rows"></tbody>
+        </table>
+        <div class="row shifts-foot">
+          <button id="add-shift" type="button" class="secondary" data-i18n="ui.add_shift"></button>
+          <span id="shift-total" class="total-hours"></span>
+        </div>
+      </section>
+
+      <section class="card step" id="pay-card">
+        <header class="step-head"><span class="num">04</span><div><h2 data-i18n="ui.step.pay" data-strip-number></h2><small class="en">PAYSLIP</small></div></header>
+        <div class="grid">
+          <label class="wide"><span data-i18n="ui.paid_total"></span><input type="number" id="gross_pay" min="0"></label>
+          <label class="check wide"><input type="checkbox" id="self_reported"><span data-i18n="ui.self_reported"></span></label>
+        </div>
+        <p class="hint" data-i18n="ui.paid_hint"></p>
+        <details>
+          <summary data-i18n="ui.json_toggle"></summary>
+          <textarea id="json" rows="14" spellcheck="false"></textarea>
+        </details>
+        <div id="errors" class="errors" hidden></div>
+      </section>
+    </div>
+
+    <div class="action-bar">
+      <ol class="steps-nav">
+        <li><a href="#upload-card" data-step="upload-card"><b>01</b><span class="sr" data-i18n="ui.step.upload" data-strip-number></span></a></li>
+        <li><a href="#job-card" data-step="job-card"><b>02</b><span class="sr" data-i18n="ui.step.job" data-strip-number></span></a></li>
+        <li><a href="#shifts-card" data-step="shifts-card"><b>03</b><span class="sr" data-i18n="ui.step.shifts" data-strip-number></span></a></li>
+        <li><a href="#pay-card" data-step="pay-card"><b>04</b><span class="sr" data-i18n="ui.step.pay" data-strip-number></span></a></li>
+      </ol>
+      <button id="check" type="button" class="primary"><span data-i18n="ui.check"></span><span class="arrow" aria-hidden="true">→</span></button>
+    </div>
+
+    <section id="result" class="result" hidden></section>
+  </main>
+
+  <main id="agent-mode" class="agent" hidden>
+    <div class="agent-head">
+      <div>
+        <h2 data-i18n="agent.title"></h2>
+        <p data-i18n="agent.intro"></p>
+      </div>
+      <ol id="agent-steps" class="agent-steps"></ol>
+    </div>
+    <div class="agent-grid">
+      <section class="card chat" id="chat-card">
+        <div class="panel-head">
+          <h3 data-i18n="agent.tab.agent"></h3>
+          <button id="agent-reset" type="button" class="link" data-i18n="agent.new" hidden></button>
+        </div>
+        <div id="chat-log" class="chat-log" aria-live="polite" tabindex="-1"></div>
+        <form id="chat-form" class="composer">
+          <div id="chat-file-preview" class="file-preview" hidden></div>
+          <div class="composer-row">
+            <label class="attach"><input type="file" id="chat-file" accept="image/*,application/pdf" class="sr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg><span data-i18n="agent.attach"></span></label>
+            <textarea id="chat-input" rows="1" data-i18n-placeholder="agent.input.placeholder"></textarea>
+            <button id="chat-send" type="submit" class="primary" data-i18n="agent.send"></button>
+          </div>
+        </form>
+        <p class="fine" data-i18n="agent.privacy"></p>
+      </section>
+      <section class="card facts" id="facts-card">
+        <div class="panel-head"><h3 data-i18n="agent.facts.title"></h3></div>
+        <div id="facts-body" class="facts-body"></div>
+      </section>
+    </div>
+    <section id="agent-result" class="result" hidden></section>
+  </main>
+  <footer>
+    <p id="stats-count" class="stats-count" hidden></p>
+    <p class="footer-disclaimer" data-i18n="disclaimer.long"></p>
+  </footer>
+  <script src="./static/browser-api.js?v=6"></script>
+  <script src="./static/app.js?v=25"></script>
+  <script src="./static/agent.js?v=18"></script>
+</body>
+</html>
