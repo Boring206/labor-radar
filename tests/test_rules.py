@@ -4,6 +4,7 @@ hand from the article text, never read back from the engine."""
 from datetime import date
 from fractions import Fraction
 
+import pytest
 from conftest import found, make, run
 
 from labor_radar.rules.core import Verdict
@@ -257,7 +258,8 @@ def test_sixth_work_day_in_a_week_is_paid_as_rest_day_using_the_shortest_day():
     a = run(make(shifts, NEXT_WEEK[0], sun))
     [f] = found(a, "rest_day_pay", Verdict.VIOLATION)
     assert f.dates[0].isoformat() == sat
-    assert f.amount == 2 * 200 * Fraction(4, 3) + 3 * 200 * Fraction(5, 3)
+    # 當天應給 2 小時 × 4/3 ＋ 3 小時 × 5/3，雇主已照時薪付了 5 小時
+    assert f.amount == 200 * (2 * Fraction(4, 3) + 3 * Fraction(5, 3)) - 5 * 200
 
 
 def test_holiday_worked_is_not_picked_as_the_rest_day():
@@ -334,15 +336,27 @@ def test_holiday_hours_past_eight_add_overtime_on_top_of_double_pay():
     assert overtime.amount == 2 * 200 * Fraction(1, 3)
 
 
-# 勞動部「加班補休規定」：第9至12小時另再加給2又2/3＝該小時工資1＋第24條第2項的1又2/3
-def test_hourly_rest_day_past_eight_hours_owes_the_ministry_table_and_nothing_more():
-    *weekdays, sat, sun = NEXT_WEEK
-    shifts = [(d, "09:00", "20:00", 60) for d in weekdays] + [(sat, "08:00", "18:00")]
-    a = run(make(shifts, NEXT_WEEK[0], sun))
-    assert found(a, "rest_day_pay", Verdict.NEEDS_HUMAN) == []
+# 臺中市政府勞工局《勞動基準法修正案常見問答集》114年11月13日版，時薪 198 元、第 6 天是休息日的例題，
+# 以及勞動部加班費試算「時薪制」（https://calcr2.mol.gov.tw/Daily）：休息日當天的工資就是 4/3、5/3、8/3 倍，
+# 不是照付時薪以外再加這麼多。雇主已照時薪付的那 1 倍要扣掉。
+@pytest.mark.parametrize("end, hours, days_pay", [("10:00", 1, 264), ("15:00", 6, 1848), ("19:00", 10, 3564)])
+def test_hourly_rest_day_owes_the_official_days_pay_less_the_hourly_wage_already_paid(end, hours, days_pay):
+    *weekdays, sat, sun = (f"2026-11-{d:02d}" for d in range(9, 16))
+    shifts = [(d, "08:00", "20:00", 60) for d in weekdays] + [(sat, "09:00", end)]
+    a = run(make(shifts, weekdays[0], sun, wage=198))
     [rest] = found(a, "rest_day_pay", Verdict.VIOLATION)
-    assert 10 * 200 + rest.amount == 2 * 200 * Fraction(7, 3) + 8 * 200 * Fraction(8, 3)
+    assert rest.dates[0].isoformat() == sat
+    assert rest.amount == days_pay - hours * 198
     assert a.claim.possible_extra == 0
+
+
+# 同一份問答集：早餐店時薪 198 元、每週 6 天、每天 3 小時，第 6 天「當日應給付之工資為 858 元」
+def test_hourly_worker_paid_the_right_rest_day_wage_is_owed_nothing():
+    days = [f"2026-11-{d:02d}" for d in range(9, 15)]
+    data = make([(d, "06:00", "09:00") for d in days], days[0], "2026-11-15", wage=198, payslip=5 * 3 * 198 + 858)
+    a = run(data)
+    assert a.claim.shortfall == 0
+    assert found(a, "rest_day_pay", Verdict.VIOLATION) == []
 
 
 def test_monthly_rest_day_hours_past_eight_add_the_hours_own_wage():
@@ -482,7 +496,8 @@ def test_unknown_cycle_start_owes_the_least_of_the_seven_starts():
     unknown = run(make(shifts, "2026-10-05", "2026-10-18", week_starts_on="unknown"))
     assert len(found(known, "rest_day_pay", Verdict.VIOLATION)) == 2
     [f] = found(unknown, "rest_day_pay", Verdict.VIOLATION)
-    assert f.variant == "inferred_assumed" and f.amount == 2 * 200 * Fraction(4, 3) + 2 * 200 * Fraction(5, 3)
+    assert f.variant == "inferred_assumed"
+    assert f.amount == 200 * (2 * Fraction(4, 3) + 2 * Fraction(5, 3)) - 4 * 200
     # 星期一、二起算各有 2 個休息日出勤；星期三是第一個只有 1 個的起算日
     [item] = [i for i in report.render(unknown)["violations"] if i["rule_id"] == "rest_day_pay"]
     assert "星期三" in item["explanation"]
