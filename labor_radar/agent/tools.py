@@ -214,8 +214,14 @@ def _outcome(before: Case, after: Case, result: dict, lang: str) -> tuple[Case, 
     if problems := gaps(after):
         result["gaps"] = problems
     else:
-        result["questions"] = questions.describe(after, lang)["questions"]
+        result["questions"] = _unanswered(questions.describe(after, lang))
     return after, result
+
+
+def _unanswered(described: dict) -> list[dict]:
+    """The open questions as the model reads them. How much an answer could change is the engine's finding: the
+    worker sees it on the question card, the model sees nothing the engine found until the worker confirms."""
+    return [{k: v for k, v in q.items() if k != "what_changes"} for q in described["questions"]]
 
 
 def set_facts(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
@@ -325,11 +331,11 @@ def next_questions(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
     problems = gaps(case)
     result: dict[str, Any] = {"phase": questions.phase(case).value, "gaps": problems}
     if not problems:
-        result |= questions.describe(case, ctx.lang)
+        described = questions.describe(case, ctx.lang)
+        result |= described | {"questions": _unanswered(described)}
         result["question_count"] = len(result["questions"])
     result["optional_missing"] = [p for p in ("payslips.gross_pay", "city") if get_path(case.draft, p) is None]
-    without_spread = [{k: v for k, v in q.items() if k != "what_changes"} for q in result.get("questions", [])]
-    ctx.ground(json.dumps(result | {"questions": without_spread}, ensure_ascii=False), case)
+    ctx.ground(json.dumps(result, ensure_ascii=False), case)
     return case, result
 
 
