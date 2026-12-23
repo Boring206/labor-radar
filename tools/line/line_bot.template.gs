@@ -7,6 +7,8 @@ var DEFAULT_MODEL = __DEFAULT_MODEL__;
 var PROMPT = __PROMPT__;
 var RESPONSE_SCHEMA = __RESPONSE_SCHEMA__;
 var MAX_LINK_LENGTH = 10000;
+// LINE 的回覆代碼約一分鐘就失效，UrlFetchApp 預設卻會等六分鐘；讀太久就先回覆，不要讓勞工等不到任何訊息。
+var GEMINI_TIMEOUT_SECONDS = 40;
 
 function okResponse() {
   return ContentService.createTextOutput("OK").setMimeType(ContentService.MimeType.TEXT);
@@ -47,13 +49,22 @@ function replyFailure(replyToken, lineToken) {
   }]);
 }
 
+// 照片沒有問題，是讀照片的服務或網路出錯：不要叫人重拍。
+function replyBusy(replyToken, lineToken) {
+  replyLine(replyToken, lineToken, [{
+    type: "text",
+    text: "讀照片的服務現在忙線，不是你的照片有問題。請過幾分鐘再傳一次；也可以直接到網頁填：" + SITE,
+    quickReply: helpQuickReply()
+  }]);
+}
+
 function startLoading(userId, lineToken) {
   try {
     UrlFetchApp.fetch("https://api.line.me/v2/bot/chat/loading/start", {
       method: "post",
       contentType: "application/json",
       headers: { Authorization: "Bearer " + lineToken },
-      payload: JSON.stringify({ chatId: userId, loadingSeconds: 30 }),
+      payload: JSON.stringify({ chatId: userId, loadingSeconds: 60 }),
       muteHttpExceptions: true
     });
   } catch (err) {
@@ -77,6 +88,7 @@ function fetchImageBase64(messageId, lineToken) {
   return Utilities.base64Encode(res.getContent());
 }
 
+// 回傳 { busy: true } 代表服務或網路出錯；{ text } 是模型的回答，讀不出內容時是 null。
 function callGemini(imageBase64, model, geminiKey) {
   var url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
   var body = {
@@ -99,18 +111,19 @@ function callGemini(imageBase64, model, geminiKey) {
       contentType: "application/json",
       headers: { "x-goog-api-key": geminiKey },
       payload: JSON.stringify(body),
+      timeoutSeconds: GEMINI_TIMEOUT_SECONDS,
       muteHttpExceptions: true
     });
   } catch (err) {
-    return null;
+    return { busy: true };
   }
-  if (res.getResponseCode() !== 200) return null;
+  if (res.getResponseCode() !== 200) return { busy: true };
   var data = parseJson(res.getContentText());
-  if (!data || !Array.isArray(data.candidates) || !data.candidates.length) return null;
+  if (!data || !Array.isArray(data.candidates) || !data.candidates.length) return { text: null };
   var content = data.candidates[0].content;
-  if (!content || !Array.isArray(content.parts) || !content.parts.length) return null;
+  if (!content || !Array.isArray(content.parts) || !content.parts.length) return { text: null };
   var text = content.parts[0].text;
-  return typeof text === "string" ? text : null;
+  return { text: typeof text === "string" ? text : null };
 }
 
 function handleImage(ev, props) {
@@ -118,7 +131,7 @@ function handleImage(ev, props) {
   var geminiKey = props.getProperty("GEMINI_API_KEY");
   var model = props.getProperty("GEMINI_MODEL") || DEFAULT_MODEL;
   if (!lineToken || !geminiKey) {
-    if (lineToken) replyFailure(ev.replyToken, lineToken);
+    if (lineToken) replyBusy(ev.replyToken, lineToken);
     return;
   }
   if (ev.source && ev.source.type === "user" && ev.source.userId) {
@@ -126,10 +139,15 @@ function handleImage(ev, props) {
   }
   var imageBase64 = fetchImageBase64(ev.message.id, lineToken);
   if (!imageBase64) {
-    replyFailure(ev.replyToken, lineToken);
+    replyBusy(ev.replyToken, lineToken);
     return;
   }
-  var modelText = callGemini(imageBase64, model, geminiKey);
+  var answer = callGemini(imageBase64, model, geminiKey);
+  if (answer.busy) {
+    replyBusy(ev.replyToken, lineToken);
+    return;
+  }
+  var modelText = answer.text;
   if (!modelText) {
     replyFailure(ev.replyToken, lineToken);
     return;
@@ -175,11 +193,22 @@ function handleText(ev, props) {
   if (!lineToken) return;
   var text = typeof ev.message.text === "string" ? ev.message.text : "";
   var replyMsg = text.indexOf("隱私") >= 0
-    ? "照片只交給 Google Gemini 讀出班表上的日期、時間、時薪和姓名，我們不會保存照片，也不會保存讀到的內容。讀到的內容放在連結裡，只有你點開時才在你的手機上計算，所以請不要把連結轉傳給別人。傳照片前，可以先遮住身分證字號、銀行帳號這類用不到的個資。"
+    ? "照片只交給 Google Gemini，讀出日期、上下班和休息時間、時薪或月薪、應發金額、薪資期間、你的姓名和雇主名稱。我們不會保存照片，也不會保存讀到的內容；Google 會依它的條款短期留存紀錄。讀到的內容放在連結裡，只有你點開時才在你的手機上計算，所以請不要把連結轉傳給別人。傳照片前，可以先遮住身分證字號、銀行帳號這類用不到的個資。"
     : "把班表、打卡紀錄或薪資單拍照傳給我，我會讀出上班時間，幫你檢查薪水有沒有被少算。\n也可以直接到網頁填：" + SITE;
   replyLine(ev.replyToken, lineToken, [{
     type: "text",
     text: replyMsg,
+    quickReply: helpQuickReply()
+  }]);
+}
+
+// 貼圖、語音、影片、檔案和位置都讀不了。群組裡不回，免得每張貼圖都跳出來說話。
+function handleOther(ev, props) {
+  var lineToken = props.getProperty("LINE_TOKEN");
+  if (!lineToken || !ev.source || ev.source.type !== "user") return;
+  replyLine(ev.replyToken, lineToken, [{
+    type: "text",
+    text: "我目前只看得懂照片。班表或薪資單是 PDF 的話，請先截圖，再用照片傳給我；也可以直接到網頁填：" + SITE,
     quickReply: helpQuickReply()
   }]);
 }
@@ -202,6 +231,8 @@ function doPost(e) {
       handleImage(ev, props);
     } else if (ev.message.type === "text") {
       handleText(ev, props);
+    } else {
+      handleOther(ev, props);
     }
   }
   return okResponse();
