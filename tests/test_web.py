@@ -1,12 +1,14 @@
 """The HTTP surface, and the vision boundary with Gemini replaced by a canned reply."""
 
+import inspect
 import json
+import re
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from labor_radar import extraction
+from labor_radar import extraction, web
 from labor_radar.web import app
 
 client = TestClient(app)
@@ -128,3 +130,25 @@ def test_extract_places_a_yearless_january_after_the_december_it_follows(monkeyp
     assert [s["date"] for s in body["shifts"]] == ["2026-12-30", "2027-01-01"]
     assert body["year_adjusted"] is True
 
+
+
+def test_a_slow_photo_does_not_hold_up_other_requests():
+    # FastAPI runs a plain function in a thread; a coroutine would block every other request while Gemini reads.
+    assert not inspect.iscoroutinefunction(web.extract)
+
+
+def test_a_gemini_reply_that_is_not_json_is_a_readable_error_not_a_crash(monkeypatch):
+    _fake_gemini(monkeypatch, {})
+    monkeypatch.setattr(extraction.httpx, "post", lambda url, **_: httpx.Response(
+        200, text="<html>busy</html>", request=httpx.Request("POST", url)))
+    response = client.post("/api/extract", files={"file": ("a.png", PNG, "image/png")})
+    assert response.status_code == 502
+
+
+@pytest.mark.parametrize("lang", ["zh-TW", "vi", "id", "th"])
+def test_every_mistake_the_form_reports_is_written_in_the_workers_language(lang):
+    own = json.loads((web.HERE / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+    script = (web.HERE / "static" / "app.js").read_text(encoding="utf-8")
+    keys = {f"ui.check.{k}" for k in re.findall(r'report\([^\n]*?, "(\w+)"', script)} | {"ui.check.failed", "ui.upload.failed"}
+    assert len(keys) == 9
+    assert keys <= set(own)

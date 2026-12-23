@@ -98,7 +98,7 @@ uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 | `labor_radar/data/local_offices.json` | 22 縣市勞工局的電話與網址，每列附官方來源 |
 | `tools/build_static.py`、`tools/static/` | 線上試用版的建置腳本、Web Worker 與統計用 Apps Script |
 | `tools/build_line_bot.py`、`tools/line/` | 產生 LINE 官方帳號機器人的 Apps Script |
-| `tools/check_*.py` | 用瀏覽器檢查建好的網站：版面、分享、統計、法條連結、LINE 連結 |
+| `tools/check_*.py` | 用瀏覽器檢查建好的網站：版面、分享、統計、法條連結、LINE 連結、表單填錯與斷線 |
 
 ## 每年要更新的資料
 

@@ -247,6 +247,8 @@ table.shifts th:nth-child(4), table.shifts td:nth-child(4) { width: 7.5rem; }
 
 .errors { margin-top: 1rem; padding: 1rem 1.2rem; background: var(--red-soft); color: var(--red); border-radius: var(--radius-sm); }
 .errors ul { margin: .3rem 0 0; padding-left: 1.2rem; }
+.errors button.link { min-height: 0; padding: .2rem 0; color: inherit; text-align: left; text-decoration: underline; white-space: normal; }
+input[aria-invalid=true] { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
 
 /* ---------- 底部浮動列：步驟進度＋開始健檢 ---------- */
 .action-bar {
