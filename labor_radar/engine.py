@@ -7,7 +7,7 @@ from fractions import Fraction
 from labor_radar import fmt
 from labor_radar.model import NTD, PayBasis, WorkRecord
 from labor_radar.rules import ledger as ledger_mod
-from labor_radar.rules.core import Applicability, Calc, Finding, Gate, Rule, Verdict
+from labor_radar.rules.core import UNIVERSAL_GATES, Applicability, Calc, Finding, Gate, Rule, Verdict
 from labor_radar.rules.ledger import Ledger
 from labor_radar.rules.registry import RULES, cycle_params
 
@@ -53,6 +53,15 @@ class Claim:
     def possible_extra(self) -> NTD:
         return NTD(sum((f.amount for f in self.possible), Fraction(0)))
 
+    @property
+    def possible_shortfall(self) -> NTD:
+        """What the open items could add to the shortfall. Pay beyond what is certainly due covers them first."""
+        beyond = Fraction(0)
+        if self.required is not None and self.paid is not None:
+            beyond = max(beyond, self.paid - self.required)
+        gap = self.possible_extra - beyond
+        return NTD(gap if gap >= 1 else Fraction(0))
+
 
 @dataclass(frozen=True)
 class Assessment:
@@ -60,6 +69,11 @@ class Assessment:
     ledger: Ledger
     results: tuple[RuleResult, ...]
     claim: Claim
+
+    @property
+    def covered(self) -> bool:
+        """Whether 勞動基準法 applies for certain: an employee, and not a domestic worker."""
+        return all(self.results[0].gates[g] is Applicability.APPLIES for g in UNIVERSAL_GATES)
 
     def findings(self, verdict: Verdict) -> tuple[tuple[Rule, Finding], ...]:
         return tuple((r.rule, f) for r in self.results for f in r.findings if f.verdict is verdict)

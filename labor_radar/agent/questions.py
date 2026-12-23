@@ -85,7 +85,7 @@ def _outcome(assessment: Assessment) -> tuple[dict[str, frozenset], int, int]:
             by_rule.setdefault(result.rule.id, set()).add((finding.verdict.value, finding.variant))
     claim = assessment.claim
     shortfall = int(fmt.round_ntd(claim.shortfall)) if claim.shortfall is not None else 0
-    return {k: frozenset(v) for k, v in by_rule.items()}, shortfall, int(fmt.round_ntd(claim.possible_extra))
+    return {k: frozenset(v) for k, v in by_rule.items()}, shortfall, int(fmt.round_ntd(claim.possible_shortfall))
 
 
 def _probe(case: Case, question: Question, background: dict[str, str]) -> Impact | None:

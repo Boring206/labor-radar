@@ -34,10 +34,13 @@ STORY = {
     ("holiday_pay", "worked"): "{date}（{holiday}）出勤 {hours} 小時，請求依第 39 條加倍發給工資。",
     ("holiday_pay", "worked_short_week"): "{date}（{holiday}）出勤 {hours} 小時，該週休息不足 2 日。當日如為原定上班日，應依第 39 條加倍發給工資；如為休息日或例假，應另予補假（施行細則第 23-1 條）。",
 }
+STORY["holiday_pay", "worked_short_week_assumed"] = "以{weekday}為 7 日週期起日計算，" + STORY["holiday_pay", "worked_short_week"]
 
 
 def _story(rule_id: str, finding) -> str:
     template = STORY.get((rule_id, finding.variant))
+    if template is None and not finding.dates:
+        return t(LANG, f"rule.{rule_id}.{finding.variant}", **finding.params)
     if template is None:
         return f"{t(LANG, f'rule.{rule_id}.title')}：{'、'.join(fmt.day(d) for d in finding.dates)}"
     return fill(LANG, template, finding.params)
@@ -98,10 +101,16 @@ def disputes(assessment: Assessment) -> list[str]:
         lines.append(f"  {i}. {t(LANG, f'rule.{rule.id}.title')}（{'、'.join(c.label for c in rule.citations)}）")
         lines.append(f"     事實：{_dispute_story(rule.id, finding)}")
         lines += [f"     待確認：{ask}" for ask in dict.fromkeys(asks)]
-        if finding.calcs:
-            effect = f"另可請求 {fmt.money(finding.amount)} 元。"
+        amount, left = fmt.money(finding.amount), claim.possible_shortfall
+        if finding.calcs and left == claim.possible_extra:
+            effect = f"另可請求 {amount} 元。"
+        elif finding.calcs and left:
+            effect = (f"這一項是 {amount} 元。已領金額比上面算出的應領金額多，先抵掉多出的部分，"
+                      f"所有項目都成立時最多另可請求 {fmt.money(left)} 元。")
+        elif finding.calcs:
+            effect = f"這一項是 {amount} 元，已領金額多出的部分足夠支付，不影響請求金額。"
         elif rule.pays:
-            effect = "請求金額會增加，增加多少要另外計算。"
+            effect = "可能影響請求金額，影響多少要另外計算，目前沒有算進請求金額。"
         else:
             effect = "不影響請求金額，請雇主今後依法排班。"
         lines.append(f"     如經認定成立：{effect}")
@@ -117,7 +126,7 @@ def mediation_draft(assessment: Assessment) -> str:
     events = [f"{_story(rule.id, f)}（{'、'.join(c.label for c in rule.citations)}）" for rule, f in violations]
     if claim.agreed_unpaid:
         events.insert(0, f"約定工資應付 {fmt.money(claim.base.amount)} 元，雇主實付 {fmt.money(claim.paid)} 元，"
-                         "約定的工資沒有全額給付（勞動基準法第 22 條第 2 項）。")
+                         "約定的工資沒有全額給付" + ("（勞動基準法第 22 條第 2 項）。" if assessment.covered else "。"))
     story = [f"{i}. {event}" for i, event in enumerate(events or [BLANK], 1)]
     amount_lines: list[str] = []
     if claim.required is not None and claim.shortfall:

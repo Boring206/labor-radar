@@ -76,8 +76,8 @@ def _claim(lang: str, assessment: Assessment) -> dict:
     )
     lines = [_calc(lang, claim.base)] + [_calc(lang, c) for f in claim.components for c in f.calcs]
     shortfall = claim.shortfall
-    if claim.possible:
-        settled = t(lang, "claim.settled_possible", amount=fmt.money(claim.possible_extra))
+    if claim.possible_shortfall:
+        settled = t(lang, "claim.settled_possible", amount=fmt.money(claim.possible_shortfall))
     else:
         settled = t(lang, "claim.settled_assumed" if claim.paid_assumed else "claim.settled")
     overtime = any(f.rule_id in COMP_LEAVE_RULES for f in (*claim.components, *claim.possible))
@@ -90,9 +90,10 @@ def _claim(lang: str, assessment: Assessment) -> dict:
         "shortfall": str(fmt.round_ntd(shortfall)),
         "settled": shortfall == 0,
         "settled_message": settled if shortfall == 0 else None,
-        "agreed_unpaid": t(lang, "claim.agreed_unpaid", agreed=fmt.money(claim.base.amount), paid=fmt.money(claim.paid))
+        "agreed_unpaid": t(lang, "claim.agreed_unpaid" if assessment.covered else "claim.agreed_unpaid_contract",
+                           agreed=fmt.money(claim.base.amount), paid=fmt.money(claim.paid))
         if claim.agreed_unpaid else None,
-        "possible_extra": fmt.money(claim.possible_extra) if claim.possible else None,
+        "possible_extra": fmt.money(claim.possible_shortfall) if claim.possible_shortfall else None,
         "possible_label": t(lang, "claim.possible"),
         "rate_note": t(lang, "claim.rate_note"),
         "comp_leave": t(lang, "claim.comp_leave") if overtime else None,
