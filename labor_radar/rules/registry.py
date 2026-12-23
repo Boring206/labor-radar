@@ -40,6 +40,7 @@ MIN_BREAK_MINUTES = 30
 
 OVERTIME_TIERS = ((Fraction(2), Fraction(1, 3)), (None, Fraction(2, 3)))
 REST_DAY_TIERS = ((Fraction(2), Fraction(4, 3)), (None, Fraction(5, 3)))
+HOURLY_REST_DAY_TIERS = ((Fraction(2), Fraction(1, 3)), (Fraction(6), Fraction(2, 3)), (None, Fraction(5, 3)))
 
 
 def _split(hours: Fraction, tiers) -> Iterator[tuple[int, Fraction, Fraction]]:
@@ -292,19 +293,21 @@ def check_regular_leave(ledger: Ledger) -> Iterator[Finding]:
 
 
 def check_rest_day_pay(ledger: Ledger) -> Iterator[Finding]:
-    """§24 II premiums. 月薪 already pays one day (8 h) of each 休息日, so a monthly-paid
-    worker is also owed each hour past 8 itself; hourly base pay already counts every hour."""
+    """§24 II pays the day 4/3, 5/3 and, past 8 h, 8/3 of the hourly wage: the same three rates in the
+    ministry's 月薪制 and 時薪制 calculators. 月薪 holds none of it. Hourly base pay already counts every
+    hour once, so an hourly worker is still owed those rates less 1."""
     monthly = ledger.employment.pay_basis is PayBasis.MONTHLY
     for d in ledger.worked_days():
         if d.kind is not DayKind.REST_DAY:
             continue
         rate = ledger.hourly_rate(d)
+        tiers, label = (REST_DAY_TIERS, "tier") if monthly else (HOURLY_REST_DAY_TIERS, "hourly_tier")
         calcs = [
-            Calc(f"calc.rest_day_pay.tier{tier + 1}",
+            Calc(f"calc.rest_day_pay.{label}{tier + 1}",
                  {"date": fmt.day(d.day), "hours": fmt.hours(hours), "rate": fmt.money(rate),
                   "factor": fmt.factor(premium)},
                  NTD(hours * rate * premium))
-            for tier, hours, premium in _split(d.hours, REST_DAY_TIERS)
+            for tier, hours, premium in _split(d.hours, tiers)
         ]
         beyond = d.hours - NORMAL_DAY_HOURS
         if monthly and beyond > 0:
