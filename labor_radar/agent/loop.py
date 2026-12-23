@@ -102,6 +102,10 @@ def _trace_tool(name: str, args: object, result: dict) -> dict:
     return event
 
 
+def _trace_failure(error: LLMError) -> dict:
+    return {"kind": "llm_error", "message": str(error)}
+
+
 def plain_text(text: str) -> str:
     """The chat box shows text as typed, so Markdown markers the model adds would show as characters."""
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
@@ -132,13 +136,18 @@ def _contents_with_reply(contents: list[dict], step: Step, problems: list[guard.
 
 def _drive(case: Case, llm: LLM, ctx: Ctx, contents: list[dict], trace: list[dict], max_steps: int):
     """Let the model call tools until it answers. Returns the case and its last step, or None for the step
-    when it never answered. The first step must be a call: a model left free to answer will say it has
-    noted a fact it never stored, so it writes or asks before it speaks."""
+    when it never answered or a call failed. What its tools stored by then stays: the worker said it, and a
+    report on the facts before a change must not outlive the change. The first step must be a call: a model
+    left free to answer will say it has noted a fact it never stored, so it writes or asks before it speaks."""
     calls = ANY
     for _ in range(max_steps):
         phase = questions.phase(case)
-        step = llm.step(system_prompt(case, phase, ctx.lang, ctx.today), contents,
-                        [tool.declaration for tool in tools.available(case, ctx)], calls=calls)
+        try:
+            step = llm.step(system_prompt(case, phase, ctx.lang, ctx.today), contents,
+                            [tool.declaration for tool in tools.available(case, ctx)], calls=calls)
+        except LLMError as error:
+            trace.append(_trace_failure(error))
+            return case, None
         calls = AUTO
         if not step.calls:
             return case, step
@@ -206,12 +215,12 @@ def run_turn(case: Case, message: str | Tap, llm: LLM, lang: str, attachment: At
         ctx.attachment = None
     contents = _contents(case, attachment, read)
     reply = None
-    try:
-        case, step = _drive(case, llm, ctx, contents, trace, max_steps)
-        if step is not None:
+    case, step = _drive(case, llm, ctx, contents, trace, max_steps)
+    if step is not None:
+        try:
             reply = _guarded(case, llm, ctx, contents, step, trace)
-    except LLMError as error:
-        trace.append({"kind": "llm_error", "message": str(error)})
+        except LLMError as error:
+            trace.append(_trace_failure(error))
     if reply is None:
         case, reply = _fallback(case, questions.phase(case), ctx)
     reply = plain_text(reply)
