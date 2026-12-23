@@ -37,7 +37,13 @@ uv run python tools/build_static.py <輸出資料夾> [--base <檔案所在的�
 
 產生不需要伺服器的網站：規則引擎在瀏覽器的 Web Worker 裡用 Pyodide 執行，班表和薪資不會離開使用者的裝置。照片讀取和 AI 助理在這個版本關閉；匿名試用統計預設關閉，傳入 `--stats-url` 時開啟（只送事件計數，班表和薪資仍不離開裝置）。`--line-oa` 會將 LINE 官方帳號網址寫入 `meta.json`（沒傳則為 `null`），上傳照片的區塊也會改成教使用者把照片傳到官方帳號。`--base` 只改 `index.html` 裡樣式和程式的位址：不傳時從網站根目錄載入，放在子路徑（例如 GitHub Pages）時傳 `.`，檔案放在 CDN 時傳那個網址。建置前，腳本會在不能載入 fastapi 和 httpx 的乾淨直譯器裡，用打包後的引擎跑兩個範例，答案和伺服器不同就停止。輸出資料夾會先整個清空，所以不要直接指到有其他檔案的地方。
 
-目前的線上試用版：建好的檔案放在這個 repo 的 `site` 分支，由 jsDelivr 提供；Hugging Face 靜態 Space `Boring206/labor-radar` 只放一個 `index.html`。`site` 分支的 `BUILD.txt` 記著它是從哪個提交建的。更新步驟：
+目前的線上試用版在 GitHub Pages：<https://boring206.github.io/labor-radar/>，內容就是這個 repo 的 `gh-pages` 分支，`BUILD.txt` 記著它是從哪個提交建的。更新步驟：
+
+1. 用 `--base .` 建到別的資料夾，`--stats-url` 和 `--line-oa` 沿用 `gh-pages` 分支 `api/meta.json` 裡的值。
+2. 複製進 `gh-pages` 分支，保留 `.nojekyll`，把來源提交寫進 `BUILD.txt`，提交後推送。約一分鐘後生效。
+3. 用下面第 7 步的檢查程式對線上網址跑一次。
+
+舊的試用版還留著，LINE 機器人目前回的連結也指到那裡。用中華電信的 DNS 打不開（2026-12-23 測過）。建好的檔案放在 `site` 分支，由 jsDelivr 提供；Hugging Face 靜態 Space `Boring206/labor-radar` 只放一個 `index.html`。`site` 分支的 `BUILD.txt` 記著它是從哪個提交建的。更新步驟：
 
 1. 建到別的資料夾，複製進 `site` 分支後提交、推送。
 2. 加上 `--base https://cdn.jsdelivr.net/gh/Boring206/labor-radar@<site 分支的提交>` 再建一次，只把 `index.html` 上傳到 Space。
