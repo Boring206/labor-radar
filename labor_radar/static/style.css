@@ -99,6 +99,7 @@ footer p { margin: 0; }
   color: transparent; -webkit-text-stroke: 1.5px rgba(27, 42, 61, .07);
 }
 .hero-title { font-size: clamp(3rem, 7vw, 5.4rem); line-height: 1.15; margin: 0 0 .9rem; font-weight: 900; letter-spacing: .06em; }
+html:not([lang^="zh"]) .hero-title { font-size: clamp(2.2rem, 3.6vw, 3rem); letter-spacing: 0; line-height: 1.2; }
 .hero-slogan { font-size: clamp(1.25rem, 2.3vw, 1.75rem); line-height: 1.5; margin: 0 0 1.4rem; font-weight: 800; color: var(--ink); }
 mark {
   color: var(--primary); padding: 0 .06em;
@@ -510,6 +511,7 @@ label.attach svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentC
 @media (max-width: 640px) {
   body > header { padding-left: 1.1rem; top: 10px; }
   .hero-title { font-size: 2.9rem; }
+  html:not([lang^="zh"]) .hero-title { font-size: 2.1rem; }
   .hero-slogan { font-size: 1.2rem; }
   .brand-en, .lang > span { display: none; }
   body > header h1 { font-size: 1.15rem; }
