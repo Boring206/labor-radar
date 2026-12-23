@@ -406,7 +406,9 @@ def explain_rule(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
     articles = [{"label": c.label, "url": c.url, "text": _law_text().get(f"{c.law}第{c.flno}條", "")}
                 for c in rule.citations]
     result = {"rule_id": rule.id, "title": t(ctx.lang, f"rule.{rule.id}.title"), "articles": articles}
-    ctx.ground(json.dumps(result, ensure_ascii=False))
+    text = json.dumps(result, ensure_ascii=False)
+    ctx.ground(text)
+    ctx.ground(guard.in_digits(text))
     return case, result
 
 

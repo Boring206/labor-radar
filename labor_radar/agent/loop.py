@@ -170,7 +170,7 @@ def _guarded(case: Case, llm: LLM, ctx: Ctx, contents: list[dict], step: Step, t
     phase = questions.phase(case)
     report_now = tools.report_for(case, ctx.lang)
     grounded = ctx.grounding(case)
-    problems = guard.check(step.text, case, report_now, grounded) if step.text else [guard.EMPTY]
+    problems = guard.check(step.text, case, report_now, grounded, ctx.lang) if step.text else [guard.EMPTY]
     if not problems:
         return step.text
     detail: dict = {"text": _brief(step.text, 300),
@@ -180,7 +180,7 @@ def _guarded(case: Case, llm: LLM, ctx: Ctx, contents: list[dict], step: Step, t
         retry = llm.step(system_prompt(case, phase, ctx.lang, ctx.today),
                          _contents_with_reply(contents, step, problems),
                          [tool.declaration for tool in tools.available(case, ctx)], calls=NONE)
-        again = guard.check(retry.text, case, report_now, grounded) if retry.text else [guard.EMPTY]
+        again = guard.check(retry.text, case, report_now, grounded, ctx.lang) if retry.text else [guard.EMPTY]
         if not again:
             detail["rewrite"] = _brief(retry.text, 300)
             trace.append({**event, "action": "rewritten"})
