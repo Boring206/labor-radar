@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>勞權雷達</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/style.css?v=20">
+  <link rel="stylesheet" href="/static/style.css?v=24">
 </head>
 <body>
   <div class="glow" aria-hidden="true"></div>
@@ -145,51 +145,43 @@
   </main>
 
   <main id="agent-mode" class="agent" hidden>
-    <div class="agent-intro">
-      <p class="eyebrow">AI ASSISTANT</p>
-      <p class="lead" data-i18n="agent.intro"></p>
-      <p class="fine" data-i18n="agent.privacy"></p>
+    <div class="agent-head">
+      <div>
+        <h2 data-i18n="agent.title"></h2>
+        <p data-i18n="agent.intro"></p>
+      </div>
+      <ol id="agent-steps" class="agent-steps"></ol>
     </div>
     <div class="agent-grid">
-      <section class="card chat">
-        <div id="chat-log" class="chat-log" aria-live="polite"></div>
-        <div id="chips" class="chips"></div>
-        <form id="chat-form" class="chat-form">
-          <textarea id="chat-input" rows="2" data-i18n-placeholder="agent.input.placeholder"></textarea>
-          <div class="row">
-            <label class="attach"><input type="file" id="chat-file" accept="image/*,application/pdf" hidden><span data-i18n="agent.attach"></span></label>
-            <span id="chat-file-name" class="hint"></span>
+      <section class="card chat" id="chat-card">
+        <div class="panel-head">
+          <h3 data-i18n="agent.tab.agent"></h3>
+          <button id="agent-reset" type="button" class="link" data-i18n="agent.new" hidden></button>
+        </div>
+        <div id="chat-log" class="chat-log" aria-live="polite" tabindex="-1"></div>
+        <form id="chat-form" class="composer">
+          <div id="chat-file-preview" class="file-preview" hidden></div>
+          <div class="composer-row">
+            <label class="attach"><input type="file" id="chat-file" accept="image/*,application/pdf" class="sr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg><span data-i18n="agent.attach"></span></label>
+            <textarea id="chat-input" rows="1" data-i18n-placeholder="agent.input.placeholder"></textarea>
             <button id="chat-send" type="submit" class="primary" data-i18n="agent.send"></button>
-            <button id="agent-reset" type="button" class="link" data-i18n="agent.new"></button>
           </div>
         </form>
+        <p class="fine" data-i18n="agent.privacy"></p>
       </section>
-      <section class="card facts">
-        <h2><span data-i18n="agent.facts.title"></span> <span id="phase-badge" class="badge phase"></span></h2>
-        <p class="hint" data-i18n="agent.facts.hint"></p>
-        <button id="confirm" type="button" class="primary" disabled data-i18n="agent.confirm.button"></button>
-        <p id="confirm-hint" class="hint"></p>
-        <p id="not-asked" class="not-asked"></p>
-        <div class="facts-scroll">
-          <table class="facts-table">
-            <thead><tr><th data-i18n="agent.col.item"></th><th data-i18n="agent.col.value"></th><th data-i18n="agent.col.source"></th></tr></thead>
-            <tbody id="facts-body"></tbody>
-          </table>
-        </div>
+      <section class="card facts" id="facts-card">
+        <div class="panel-head"><h3 data-i18n="agent.facts.title"></h3></div>
+        <div id="facts-body" class="facts-body"></div>
       </section>
     </div>
-    <details class="card trace" id="trace-card">
-      <summary data-i18n="agent.trace.title"></summary>
-      <div id="trace-list"></div>
-    </details>
     <section id="agent-result" class="result" hidden></section>
   </main>
   <footer>
     <p id="stats-count" class="stats-count" hidden></p>
     <p class="footer-disclaimer" data-i18n="disclaimer.long"></p>
   </footer>
-  <script src="/static/browser-api.js?v=5"></script>
-  <script src="/static/app.js?v=23"></script>
-  <script src="/static/agent.js?v=16"></script>
+  <script src="/static/browser-api.js?v=6"></script>
+  <script src="/static/app.js?v=25"></script>
+  <script src="/static/agent.js?v=18"></script>
 </body>
 </html>

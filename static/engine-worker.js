@@ -1,14 +1,24 @@
 // Static build only: loads Pyodide and the rule engine off the page's main thread, then answers checks.
 import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
 
+async function read(path) {
+  const response = await fetch(new URL(path, import.meta.url));
+  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+  return response;
+}
+
+// Everything downloads at once: Python, pydantic, and the engine's own files.
 const ready = (async () => {
-  const py = await loadPyodide();
-  await py.loadPackage("pydantic");
-  py.unpackArchive(await (await fetch(new URL("../engine.zip", import.meta.url))).arrayBuffer(), "zip");
-  py.runPython(await (await fetch(new URL("engine_entry.py", import.meta.url))).text());
+  const [py, engine, entry] = await Promise.all([
+    loadPyodide({ packages: ["pydantic"] }),
+    read("../engine.zip").then((r) => r.arrayBuffer()),
+    read("engine_entry.py").then((r) => r.text()),
+  ]);
+  py.unpackArchive(engine, "zip");
+  py.runPython(entry);
   return { check: py.globals.get("check"), draft: py.globals.get("draft") };
 })();
-ready.then(() => postMessage({ ready: true }), () => {});
+ready.then(() => postMessage({ ready: true }), (error) => postMessage({ broken: String(error?.message ?? error) }));
 
 onmessage = async ({ data }) => {
   try {
