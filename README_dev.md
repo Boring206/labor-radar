@@ -43,13 +43,13 @@ uv run python tools/build_static.py <輸出資料夾> [--base <檔案所在的�
 2. 複製進 `gh-pages` 分支，保留 `.nojekyll`，把來源提交寫進 `BUILD.txt`，提交後推送。約一分鐘後生效。
 3. 用下面第 7 步的檢查程式對線上網址跑一次。
 
-舊的試用版還留著，LINE 機器人目前回的連結也指到那裡。用中華電信的 DNS 打不開（2026-12-23 測過）。建好的檔案放在 `site` 分支，由 jsDelivr 提供；Hugging Face 靜態 Space `Boring206/labor-radar` 只放一個 `index.html`。`site` 分支的 `BUILD.txt` 記著它是從哪個提交建的。更新步驟：
+舊網址 <https://boring206-labor-radar.static.hf.space/> 還留著，給已經拿到舊連結的人用，2026-12-23 更新到和上面同一版。用中華電信的 DNS 打不開（2026-12-23 測過），所以 LINE 機器人的回覆和圖文選單都改連到 GitHub Pages。建好的檔案放在 `site` 分支，由 jsDelivr 提供；Hugging Face 靜態 Space `Boring206/labor-radar` 只放一個 `index.html`。`site` 分支的 `BUILD.txt` 記著它是從哪個提交建的。更新步驟：
 
 1. 建到別的資料夾，複製進 `site` 分支後提交、推送。
 2. 加上 `--base https://cdn.jsdelivr.net/gh/Boring206/labor-radar@<site 分支的提交>` 再建一次，只把 `index.html` 上傳到 Space。
 3. 用下面第 7 步的檢查程式對線上網址跑一次。
 
-**合併到 `main` 不會更新線上試用版和 LINE 機器人**，兩個都要另外部署。
+**合併到 `main` 不會更新線上試用版和 LINE 機器人**，兩個網址和機器人都要另外部署。
 
 部署匿名試用統計的 Google Apps Script：
 1. 到 `script.google.com` 建立新專案，貼上 `tools/static/stats.gs` 的內容。
@@ -89,7 +89,8 @@ uv run python tools/build_static.py <輸出資料夾> [--base <檔案所在的�
    ```bash
    uv run --with playwright python tools/check_line_link.py --chrome <chromium 路徑> --url <線上試用版網址>
    ```
-8. 機器人改版後，重新產生 `.gs`、貼上存檔，再到「部署 → 管理部署作業 → 編輯」選「建立新版本」，網址不會變。加入好友的歡迎訊息設在 LINE 後台，不在這個 repo，隱私說法改了要一起改。
+8. 機器人改版後，重新產生 `.gs`、貼上存檔，再到「部署 → 管理部署作業 → 編輯」選「建立新版本」，網址不會變。部署後傳一張 `samples/schedule_lin_xiaomei.jpg` 給官方帳號，確認回覆的連結打得開、班次有帶入表單。
+9. 加入好友的歡迎訊息和圖文選單設在 LINE Official Account Manager，不在這個 repo。隱私說法改了，要一起改歡迎訊息；試用版網址改了，要一起改圖文選單的「線上健檢」和「跨年範例」（`?sample=new-year`）兩格。
 
 ## 測試與範例
 
