@@ -73,6 +73,8 @@ def main() -> int:
         page.evaluate("for (let i = 0; i < 3; i++) $('check').click()")
         page.wait_for_selector("#result .owed")
         expect("an untouched extra row does not stop the check", "1,856" in page.locator("#result .owed").inner_text())
+        expect("the amount says 7 shifts have no break written",
+               "有 7 班沒有寫休息時間" in page.locator("#result .hero-amount").inner_text())
         page.wait_for_timeout(300)
         expect("three quick taps are one check", checks() - before == 1, checks() - before)
 

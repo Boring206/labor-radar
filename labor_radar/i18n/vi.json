@@ -191,6 +191,7 @@
   "claim.paid_self": "Tổng lương phải trả do bạn tự ghi",
   "claim.paid_assumed": "Số tiền chủ thực trả (bạn không cung cấp phiếu lương, nên giả định chủ chỉ trả theo lương đã thỏa thuận)",
   "claim.shortfall": "Ước tính số tiền bị trả thiếu (làm tròn đến đơn vị Đài tệ)",
+  "claim.break_note": "Có {count} ca không ghi giờ nghỉ, nên tạm tính như không nghỉ. Nếu thực ra có nghỉ, điền thêm giờ nghỉ thì số tiền có thể giảm.",
   "claim.possible": "Nếu các mục “cần người tư vấn xem xét” được xác nhận, có thể còn bị trả thiếu thêm",
   "claim.settled": "Theo số lương bạn cung cấp, số tiền bạn đã nhận không thấp hơn số tiền tối thiểu phải được nhận theo luật.",
   "claim.settled_assumed": "Tính theo tiền lương đã thỏa thuận thì không thấy khoản thiếu. Bạn chưa điền phiếu lương, nên hãy so với số tiền bạn thực nhận. Điền tổng lương trên phiếu lương rồi kiểm tra lại sẽ chính xác hơn.",

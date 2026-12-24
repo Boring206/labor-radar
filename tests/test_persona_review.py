@@ -124,3 +124,23 @@ def test_the_note_on_a_cut_week_does_not_change_the_warning_about_an_unknown_wee
     six_days = [text for _, text in rest_day_notes(october(range(12, 18), 12, 24, week_starts_on="unknown"))]
     assert ["班表只看得到 1 天" in six_days[0], varies in six_days[-1]] == [True, True]
     assert rest_day_notes(october(range(12, 17), 12, 18, week_starts_on="unknown")) == []
+
+
+# 12 hours on one day at 200 an hour: 2 × 200 × 1/3 + 2 × 200 × 2/3 = 400 of overtime pay.
+@pytest.mark.parametrize("lang, sentence", [
+    ("zh-TW", "有 2 班沒有寫休息時間，先當成沒有休息來算"), ("vi", "Có 2 ca không ghi giờ nghỉ"),
+    ("id", "Ada 2 shift yang waktu istirahatnya tidak ditulis"), ("th", "มี 2 กะที่ไม่ได้เขียนเวลาพัก"),
+])
+def test_the_amount_says_when_it_counts_shifts_as_worked_without_a_break(lang, sentence):
+    def result(*shifts):
+        return report.render(run(make(shifts, "2026-10-05", "2026-10-11")), lang)
+
+    early, late = ("2026-10-05", "00:00", "06:00"), ("2026-10-05", "12:00", "18:00")
+    view = result(early, late)
+    lines = report.to_markdown(view).splitlines()
+    assert sentence in lines[next(i for i, line in enumerate(lines) if "400" in line) + 1]
+    assert sentence in view["claim"]["break_note"]
+
+    assert result((*early, 30), (*late, 30))["claim"]["break_note"] is None
+    nothing_owed = result(("2026-10-05", "09:00", "17:00"))
+    assert nothing_owed["claim"]["break_note"] is None

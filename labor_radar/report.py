@@ -81,6 +81,7 @@ def _claim(lang: str, assessment: Assessment) -> dict:
         settled = t(lang, "claim.settled_possible", amount=fmt.money(claim.possible_shortfall))
     else:
         settled = t(lang, "claim.settled_assumed" if claim.paid_assumed else "claim.settled")
+    no_break = next((f for r in assessment.results for f in r.findings if f.variant == "no_break"), None)
     overtime = any(f.rule_id in COMP_LEAVE_RULES for f in (*claim.components, *claim.possible))
     return {
         "complete": True,
@@ -89,6 +90,7 @@ def _claim(lang: str, assessment: Assessment) -> dict:
         "paid_label": t(lang, paid_label),
         "paid": fmt.money(claim.paid),
         "shortfall": str(fmt.round_ntd(shortfall)),
+        "break_note": t(lang, "claim.break_note", count=no_break.params["shifts"]) if shortfall and no_break else None,
         "settled": shortfall == 0,
         "settled_message": settled if shortfall == 0 else None,
         "agreed_unpaid": t(lang, "claim.agreed_unpaid" if assessment.covered else "claim.agreed_unpaid_contract",
@@ -134,6 +136,8 @@ def render(assessment: Assessment, lang: str = "zh-TW") -> dict:
         summary = [claim["message"]]
     elif claim["complete"] and not claim["settled"]:
         summary.append(t(lang, "summary.shortfall", amount=f"{int(claim['shortfall']):,}"))
+        if claim["break_note"]:
+            summary.append(claim["break_note"])
     return {
         "lang": lang,
         "draft_translation": is_draft(lang),

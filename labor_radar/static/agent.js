@@ -124,6 +124,7 @@ function reportCard() {
   return card(owes ? el("p", { class: "tag", text: tr("ui.result.owed") }) : null,
     owes ? el("p", { class: "owed" }, Number(claim.shortfall).toLocaleString(), el("small", { text: tr("label.ntd") }))
       : el("p", { class: "owed zero", text: claim.settled_message ?? claim.message ?? tr("ui.result.none_owed") }),
+    claim.break_note ? el("p", { class: "note", text: claim.break_note }) : null,
     wasChecked(view) ? el("p", { class: "counts", text: ["violations", "needs_human"].map((key) =>
       `${tr(key === "violations" ? "verdict.violation" : "verdict.needs_human")} ${view[key].length}`).join("　") }) : null,
     el("div", { class: "actions" }, see("primary"), ...follow));

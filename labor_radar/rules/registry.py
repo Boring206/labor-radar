@@ -279,7 +279,7 @@ def check_rest_break(ledger: Ledger) -> Iterator[Finding]:
     if no_break:
         yield Finding(
             "rest_break", Verdict.VIOLATION, "no_break", days(no_break),
-            {"count": len(days(no_break)), "dates": fmt.days(days(no_break)),
+            {"count": len(days(no_break)), "shifts": len(no_break), "dates": fmt.days(days(no_break)),
              "longest": fmt.hours(max(s.hours for s in no_break))},
         )
     if short:

@@ -191,6 +191,7 @@
   "claim.paid_self": "Jumlah gaji kotor yang Anda catat sendiri",
   "claim.paid_assumed": "Uang yang benar-benar dibayar majikan (Anda tidak memberikan slip gaji, jadi dianggap majikan hanya membayar sesuai upah yang disepakati)",
   "claim.shortfall": "Perkiraan kekurangan (dibulatkan ke dolar terdekat)",
+  "claim.break_note": "Ada {count} shift yang waktu istirahatnya tidak ditulis, jadi untuk sementara dihitung tanpa istirahat. Jika sebenarnya ada istirahat, jumlahnya bisa berkurang setelah waktu istirahat diisi.",
   "claim.possible": "Jika hal-hal yang “perlu dinilai oleh petugas” terbukti, kemungkinan ada kekurangan tambahan sebesar",
   "claim.settled": "Berdasarkan gaji yang Anda berikan, uang yang Anda terima tidak kurang dari jumlah minimal yang seharusnya diterima menurut hukum.",
   "claim.settled_assumed": "Dihitung dari upah yang disepakati, tidak ditemukan kekurangan. Anda belum mengisi slip gaji, jadi bandingkan dengan uang yang benar-benar Anda terima. Isi upah kotor di slip gaji lalu periksa lagi agar lebih tepat.",

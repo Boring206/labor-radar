@@ -341,6 +341,7 @@ function resultHero(view) {
     el("div", { class: "hero-amount" },
       el("p", { class: "eyebrow", text: "YOUR RESULT" }),
       owes ? el("p", { class: "owed-label", text: tr("ui.result.owed") }) : null, amount,
+      claim.break_note ? el("p", { class: "hint", text: claim.break_note }) : null,
       el("p", { class: "who", text: `${view.worker} / ${view.employer}　${view.period.start} ~ ${view.period.end}` })),
     el("div", {},
       checked ? el("div", { class: "stats" }, stat("violation", view.violations.length), stat("needs_human", view.needs_human.length)) : null,
