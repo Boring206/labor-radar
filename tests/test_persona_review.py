@@ -3,6 +3,7 @@ result a worker would have read wrongly."""
 
 import json
 import re
+from datetime import date
 
 import pytest
 from conftest import agent_case, make, run
@@ -105,25 +106,29 @@ def rest_day_notes(data, lang="zh-TW"):
     ("id", "jadwal hanya menunjukkan 4 hari"), ("th", "ตารางงานเห็นเพียง 4 วัน"),
 ])
 def test_a_week_the_schedule_cuts_short_says_its_rest_day_pay_was_not_counted(lang, words):
-    worked_three_of_four = october([1, 2, 3], 1, 4)
-    notes = rest_day_notes(worked_three_of_four, lang)
+    rests_on_sundays_only = october([1, 2, 3, *range(5, 11)], 1, 11)
+    notes = rest_day_notes(rests_on_sundays_only, lang)
     assert [dates for dates, _ in notes] == [["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04"]]
     assert words in notes[0][1]
-    view = report.render(run(worked_three_of_four), lang)
-    assert view["violations"] == view["needs_human"] == []
+    view = report.render(run(rests_on_sundays_only), lang)
+    assert not any(day in f["dates"] for f in view["violations"] + view["needs_human"] for day in notes[0][0])
 
-    assert rest_day_notes(october([1, 2], 1, 4), lang) == []
-    assert rest_day_notes(october([5, 6], 4, 11), lang) == []
-    assert rest_day_notes(october([5, 6, 7, 8, 9, 10], 5, 11), lang) == []
+    both_days_off_seen = october([1, 2, *range(5, 11)], 1, 11)
+    assert rest_day_notes(both_days_off_seen, lang) == []
+    only_a_day_off_seen = october(range(5, 11), 4, 11)
+    assert rest_day_notes(only_a_day_off_seen, lang) == []
+    assert rest_day_notes(october(range(5, 11), 5, 11), lang) == []
     six_days_seen_and_one_already_paid_as_rest_day = october([26, 27, 28, 29, 30, 31], 26, 31)
     assert rest_day_notes(six_days_seen_and_one_already_paid_as_rest_day, lang) == []
 
 
-def test_the_note_on_a_cut_week_does_not_change_the_warning_about_an_unknown_week_start():
-    varies = "7 種起算日裡，有的會算出休息日或例假出勤，有的不會"
-    six_days = [text for _, text in rest_day_notes(october(range(12, 18), 12, 24, week_starts_on="unknown"))]
-    assert ["班表只看得到 1 天" in six_days[0], varies in six_days[-1]] == [True, True]
-    assert rest_day_notes(october(range(12, 17), 12, 18, week_starts_on="unknown")) == []
+# Each of these months ends partway through a week.
+@pytest.mark.parametrize("month, last", [(9, 30), (10, 31), (11, 30), (12, 31)])
+def test_a_monday_to_friday_worker_is_not_told_the_last_week_was_cut_short(month, last):
+    days = [date(2026, month, d) for d in range(1, last + 1)]
+    data = make([(d.isoformat(), "09:00", "18:00", 60) for d in days if d.weekday() < 5],
+                days[0].isoformat(), days[-1].isoformat())
+    assert rest_day_notes(data) == []
 
 
 # 12 hours on one day at 200 an hour: 2 × 200 × 1/3 + 2 × 200 × 2/3 = 400 of overtime pay.

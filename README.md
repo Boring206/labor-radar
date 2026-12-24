@@ -122,7 +122,7 @@ uv run python -m labor_radar samples/lin_xiaomei.json
 uv run pytest -q
 ```
 
-共 748 個測試，輸出紀錄在 [`samples/pytest_output.txt`](samples/pytest_output.txt)。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。另外有一套只照法條寫的獨立算法，拿隨機班表和規則引擎互相比對。`tests/test_docs.py` 會拿這份說明和程式對照，對不上就失敗。
+共 751 個測試，輸出紀錄在 [`samples/pytest_output.txt`](samples/pytest_output.txt)。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。另外有一套只照法條寫的獨立算法，拿隨機班表和規則引擎互相比對。`tests/test_docs.py` 會拿這份說明和程式對照，對不上就失敗。
 
 ## 企劃書寫的功能，在程式哪裡
 

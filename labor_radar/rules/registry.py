@@ -344,7 +344,10 @@ def check_rest_day_pay(ledger: Ledger) -> Iterator[Finding]:
 
 
 def _cut_weeks(ledger: Ledger) -> Iterator[Finding]:
-    """The ledger counts days outside the record as days off. If some were worked, the week may owe 休息日 pay."""
+    """The ledger counts days outside the record as days off. If some were worked, the week may owe 休息日 pay.
+    Only a record with a week short of days off gives a reason to ask: a Monday to Friday month has cut weeks too."""
+    if not any(d.days_off_missing for d in ledger.days):
+        return
     for _, cycle in groupby(ledger.days, key=lambda d: d.cycle):
         days = tuple(cycle)
         off = sum(not d.worked for d in days)

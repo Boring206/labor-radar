@@ -313,8 +313,7 @@ def test_two_days_off_in_the_week_means_no_rest_day_work():
 
 def test_partial_week_at_the_edge_of_the_record_is_not_guessed():
     shifts = [(d, "09:00", "18:00", 60) for d in (WED, THU, FRI, SAT, SUN)]
-    assert [(f.verdict, f.variant) for f in found(run(make(shifts, WED, SUN)), "rest_day_pay")] == [
-        (Verdict.NOTE, "partial_week")]
+    assert found(run(make(shifts, WED, SUN)), "rest_day_pay") == []
 
 
 # 勞動基準法第37條第1項、第39條、紀念日及節日實施條例第4條
@@ -553,7 +552,7 @@ def test_unknown_cycle_start_that_finds_no_rest_day_work_somewhere_says_so():
     unknown = run(make(shifts, "2026-10-12", "2026-10-24", week_starts_on="unknown"))
     assert len(found(known, "rest_day_pay", Verdict.VIOLATION)) == 1
     assert found(unknown, "rest_day_pay", Verdict.VIOLATION) == []
-    assert [f.variant for f in found(unknown, "rest_day_pay", Verdict.NOTE)] == ["partial_week", "week_start_varies"]
+    assert [f.variant for f in found(unknown, "rest_day_pay", Verdict.NOTE)] == ["week_start_varies"]
 
 
 def test_unknown_cycle_start_owes_the_least_of_the_seven_starts():
