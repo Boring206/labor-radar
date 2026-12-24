@@ -10,7 +10,7 @@
 
 - 線上試用版：<https://boring206.github.io/labor-radar/>。手機和電腦都能開，規則引擎在瀏覽器裡跑，班表和薪資不會上傳。這一版沒有 AI 助理，也不能直接上傳照片，照片請傳到下面的 LINE 官方帳號。網址後面加 `?sample=new-year` 直接看跨年範例。舊網址 `boring206-labor-radar.static.hf.space` 也更新到同一版，但用中華電信的 DNS 會打不開（2026-12-23 測過），請用上面的網址。
 - LINE 官方帳號「勞權雷達」：<https://line.me/R/ti/p/@918lhmqt>。加好友後把班表照片傳過去，機器人讀出班次和時薪，回一個連結；點開就帶入線上試用版的表單，確認後按「開始健檢」。照片交給 Google Gemini 讀出內容，我們不保存照片，Google 會依 Gemini API 條款短期留存紀錄；讀到的內容只放在連結裡。薪資單通常只印總時數，這時機器人會先帶入時薪，再請你補上每次上班的日期和時間。
-- 示範影片（1 分 56 秒，含 AI 助理的實際操作畫面）：https://youtu.be/rxm3ZJ9R2HU 。2026 年 11 月錄的，畫面是改版前的樣子；現在的畫面看下面兩張圖。
+- 示範影片（1 分 54 秒，含 LINE 官方帳號、線上試用版和 AI 助理的實際操作畫面）：[`samples/demo_video.mp4`](samples/demo_video.mp4)。2026 年 12 月更新，和決賽簡報裡的是同一支。
 - 下面這張圖：在表單模式按「載入範例」、再按「開始健檢」後的報告畫面。不需要任何金鑰。
 - 完整報告，含證據清單和勞資爭議調解申請書草稿：[`samples/lin_xiaomei.output.md`](samples/lin_xiaomei.output.md)
 - AI 助理用 `gemini-3.5-flash-lite` 實際跑一遍的對話紀錄（2026-12-23），每一步呼叫了哪個工具都記下來：[`samples/agent_demo.transcript.md`](samples/agent_demo.transcript.md)
