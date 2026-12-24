@@ -117,9 +117,11 @@ def disputes(assessment: Assessment) -> list[str]:
     return lines
 
 
-def mediation_draft(assessment: Assessment) -> str:
+def mediation_draft(assessment: Assessment) -> str | None:
     record = assessment.record
     e = record.employment
+    if e.domestic_worker:
+        return None
     wage_label = "時薪" if e.pay_basis is PayBasis.HOURLY else "月薪"
     violations = assessment.findings(Verdict.VIOLATION)
     claim = assessment.claim

@@ -67,7 +67,8 @@ COMP_LEAVE_RULES = ("overtime_pay", "rest_day_pay")
 def _claim(lang: str, assessment: Assessment) -> dict:
     claim = assessment.claim
     if claim.required is None:
-        return {"complete": False, "message": t(lang, "claim.incomplete")}
+        key = "claim.domestic_worker" if assessment.record.employment.domestic_worker else "claim.incomplete"
+        return {"complete": False, "message": t(lang, key)}
     slips = assessment.record.payslips
     paid_label = (
         "claim.paid_assumed" if claim.paid_assumed
@@ -129,7 +130,9 @@ def render(assessment: Assessment, lang: str = "zh-TW") -> dict:
     record = assessment.record
     summary = [t(lang, "summary.counts", violations=len(groups[Verdict.VIOLATION]),
                  needs_human=len(groups[Verdict.NEEDS_HUMAN]))]
-    if claim["complete"] and not claim["settled"]:
+    if employment.domestic_worker:
+        summary = [claim["message"]]
+    elif claim["complete"] and not claim["settled"]:
         summary.append(t(lang, "summary.shortfall", amount=f"{int(claim['shortfall']):,}"))
     return {
         "lang": lang,
@@ -189,7 +192,8 @@ def to_markdown(view: dict) -> str:
     out += ["", f"## {t(view['lang'], 'section.evidence')}"] + [f"- [ ] {e}" for e in view["evidence"]]
     if view["not_checked"]:
         out += ["", f"## {t(view['lang'], 'section.not_checked')}"] + [f"- {n}" for n in view["not_checked"]]
-    out += ["", f"## {t(view['lang'], 'section.mediation')}", "```text", view["mediation_draft"], "```"]
+    if view["mediation_draft"]:
+        out += ["", f"## {t(view['lang'], 'section.mediation')}", "```text", view["mediation_draft"], "```"]
     out += ["", f"## {t(view['lang'], 'section.referrals')}"]
     out += [f"- {r['name']}：{r['detail']}（{r['url']}）" for r in view["referrals"]]
     out += ["", f"> {view['disclaimer']}"]

@@ -128,6 +128,12 @@ def main() -> int:
         expect("and a reload reads it", "#line=" not in link.url, link.url)
         link.close()
 
+        page.evaluate("fillForm({...meta.sample, employment: {...meta.sample.employment, domestic_worker: true}})")
+        page.evaluate("$('check').click()")
+        page.wait_for_function("document.querySelector('#result .owed')?.textContent.includes('1955')")
+        expect("a family caregiver sees no counts, no table of amounts and no petition",
+               not page.locator("#result .stats, #result-claim, #result-mediation, #result pre.draft").count())
+
         sample()
         page.route("**/api/check*", lambda route: route.abort())
         check("#errors li")

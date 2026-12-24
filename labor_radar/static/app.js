@@ -331,6 +331,7 @@ function lineShareUrl() {
 
 function resultHero(view) {
   const claim = view.claim;
+  const checked = wasChecked(view);
   const owes = claim.complete && !claim.settled;
   const amount = owes
     ? el("p", { class: "owed" }, Number(claim.shortfall).toLocaleString(), el("small", { text: tr("label.ntd") }))
@@ -342,12 +343,15 @@ function resultHero(view) {
       owes ? el("p", { class: "owed-label", text: tr("ui.result.owed") }) : null, amount,
       el("p", { class: "who", text: `${view.worker} / ${view.employer}　${view.period.start} ~ ${view.period.end}` })),
     el("div", {},
-      el("div", { class: "stats" }, stat("violation", view.violations.length), stat("needs_human", view.needs_human.length)),
+      checked ? el("div", { class: "stats" }, stat("violation", view.violations.length), stat("needs_human", view.needs_human.length)) : null,
       el("div", { class: "result-actions" },
-        actionButton(tr("ui.download_draft"), "primary", () => downloadDraft(view)),
+        checked ? actionButton(tr("ui.download_draft"), "primary", () => downloadDraft(view)) : null,
         actionButton(tr("ui.print"), "secondary", () => window.print()),
         el("a", { class: "share-line", href: lineShareUrl(), target: "_blank", rel: "noopener", text: tr("ui.share.line") }))));
 }
+
+// A domestic worker gets no draft: the act does not cover the job, so no rule was run.
+const wasChecked = (view) => view.mediation_draft !== null;
 
 // Picks one value from a row of buttons; a second tap on a toggle row clears it.
 function choiceRow(values, label, onPick, toggle = false) {
@@ -386,8 +390,9 @@ function renderResult(view, target = $("result"), scroll = true) {
     if (view[key].length) parts.push(section(id(key), tr(title), ...view[key].map((item, i) => findingCard(item, i))));
   }
   const claim = view.claim;
+  const checked = wasChecked(view);
   if (claim.agreed_unpaid) parts.unshift(section(id("agreed"), tr("claim.shortfall"), el("p", {}, ...linkLaws(claim.agreed_unpaid))));
-  else if (!view.violations.length && !view.needs_human.length) parts.push(section(id("violations"), tr("section.violations"), el("p", { text: tr("summary.none") })));
+  else if (checked && !view.violations.length && !view.needs_human.length) parts.push(section(id("violations"), tr("section.violations"), el("p", { text: tr("summary.none") })));
   if (claim.complete) {
     const rows = claim.lines.map((l) => el("tr", {}, el("td", {}, ...linkLaws(l.text)), el("td", { class: "num", text: `${l.amount} ${tr("label.ntd")}` })));
     rows.push(el("tr", { class: "total" }, el("td", { text: tr("claim.required") }), el("td", { class: "num", text: `${claim.required} ${tr("label.ntd")}` })));
@@ -398,15 +403,15 @@ function renderResult(view, target = $("result"), scroll = true) {
       claim.settled_message ? el("p", { text: claim.settled_message }) : null,
       el("p", { class: "hint" }, ...linkLaws(claim.rate_note)),
       claim.comp_leave ? el("p", { class: "hint" }, ...linkLaws(claim.comp_leave)) : null));
-  } else {
+  } else if (checked) {
     parts.push(section(id("claim"), tr("section.claim"), el("p", { text: claim.message })));
   }
-  const draft = splitDraft(view.mediation_draft);
-  if (draft.disputes) parts.push(section(id("disputes"), tr("section.disputes"), disputeBlock(draft.disputes)));
+  const draft = checked ? splitDraft(view.mediation_draft) : null;
+  if (draft?.disputes) parts.push(section(id("disputes"), tr("section.disputes"), disputeBlock(draft.disputes)));
   parts.push(section(id("evidence"), tr("section.evidence"), el("ul", { class: "checklist" },
     ...view.evidence.map((e) => el("li", {}, el("label", {}, el("input", { type: "checkbox" }), el("span", {}, ...linkLaws(e))))))));
   if (view.not_checked.length) parts.push(section(id("not-checked"), tr("section.not_checked"), el("ul", {}, ...view.not_checked.map((n) => el("li", {}, ...linkLaws(n))))));
-  parts.push(section(id("mediation"), tr("section.mediation"), el("pre", { class: "draft", text: draft.form }),
+  if (draft) parts.push(section(id("mediation"), tr("section.mediation"), el("pre", { class: "draft", text: draft.form }),
     actionButton(tr("ui.download_draft"), "secondary", () => downloadDraft(view))));
   parts.push(section(id("referrals"), tr("section.referrals"), el("ul", { class: "referrals" }, ...view.referrals.map((r) =>
     el("li", {}, el("span", { class: "tile", text: String(view.referrals.indexOf(r) + 1).padStart(2, "0") }),

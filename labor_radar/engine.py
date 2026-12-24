@@ -116,6 +116,8 @@ def _base_pay(ledger: Ledger) -> Calc | None:
 
 
 def _settle(results: list[RuleResult], ledger: Ledger) -> tuple[list[RuleResult], Claim]:
+    if ledger.employment.domestic_worker:
+        return results, Claim(None, (), (), None, False)
     base = _base_pay(ledger)
     paying = [r for r in results if r.rule.pays]
     components = tuple(f for r in paying for f in r.findings if f.verdict is Verdict.VIOLATION and f.amount > 0)

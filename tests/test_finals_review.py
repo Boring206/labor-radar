@@ -225,11 +225,10 @@ def test_money_paid_beyond_what_is_certain_covers_the_open_items_first():
 def test_a_domestic_worker_paid_too_little_is_not_told_the_labor_standards_act_says_so():
     record = make([*_days(MONDAY, "2026-10-13", "09:00", "17:00")], *WEEK, payslip=1000, domestic_worker=True)
     for lang in CATALOGS:
-        said = report.render(run(record), lang)["claim"]["agreed_unpaid"]
-        assert "2,800" in said and "1,000" in said
-        assert "22" not in said and "勞動基準法" not in said and "勞基法" not in said, lang
-    draft = paperwork.mediation_draft(run(record))
-    assert "約定的工資沒有全額給付" in draft and "第 22 條" not in draft
+        view = report.render(run(record), lang)
+        assert view["claim"] == {"complete": False, "message": CATALOGS[lang]["claim.domestic_worker"]}
+        assert "2,800" not in report.to_markdown(view) and "22" not in view["claim"]["message"], lang
+    assert paperwork.mediation_draft(run(record)) is None
 
 
 def test_a_night_shift_written_as_two_rows_is_paid_like_one():
