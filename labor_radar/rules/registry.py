@@ -313,7 +313,7 @@ def check_regular_leave(ledger: Ledger) -> Iterator[Finding]:
         if d.kind is DayKind.REGULAR_LEAVE:
             yield Finding("regular_leave", Verdict.NEEDS_HUMAN, _cycle_variant(ledger, "worked_pay"), (d.day,),
                           {"date": fmt.day(d.day), "hours": fmt.hours(d.hours)} | cycle_params(ledger),
-                          (_holiday_extra(ledger, d),))
+                          (_holiday_extra(ledger, d, "regular_leave"),))
 
 
 def check_rest_day_pay(ledger: Ledger) -> Iterator[Finding]:
@@ -353,14 +353,14 @@ def _cut_weeks(ledger: Ledger) -> Iterator[Finding]:
                           {"dates": fmt.days(d.day for d in days), "known": len(days)})
 
 
-def _holiday_extra(ledger: Ledger, day) -> Calc:
+def _holiday_extra(ledger: Ledger, day, rule: str = "holiday_pay") -> Calc:
     """§39 加倍發給: one more day's wage for monthly pay; per hour, up to 8, for hourly pay."""
     rate = ledger.hourly_rate(day)
     if ledger.employment.pay_basis is PayBasis.MONTHLY:
-        return Calc("calc.holiday_pay.day", {"date": fmt.day(day.day), "daily": fmt.money(ledger.daily_wage(day))},
+        return Calc(f"calc.{rule}.day", {"date": fmt.day(day.day), "daily": fmt.money(ledger.daily_wage(day))},
                     ledger.daily_wage(day))
     within = min(day.hours, NORMAL_DAY_HOURS)
-    return Calc("calc.holiday_pay.double", {"date": fmt.day(day.day), "hours": fmt.hours(within), "rate": fmt.money(rate)},
+    return Calc(f"calc.{rule}.double", {"date": fmt.day(day.day), "hours": fmt.hours(within), "rate": fmt.money(rate)},
                 NTD(within * rate))
 
 

@@ -144,3 +144,26 @@ def test_the_amount_says_when_it_counts_shifts_as_worked_without_a_break(lang, s
     assert result((*early, 30), (*late, 30))["claim"]["break_note"] is None
     nothing_owed = result(("2026-10-05", "09:00", "17:00"))
     assert nothing_owed["claim"]["break_note"] is None
+
+
+def sums(data, rule_id, lang):
+    view = report.render(run(data), lang)
+    items = view["violations"] + view["needs_human"]
+    return [calc["text"] for item in items if item["rule_id"] == rule_id for calc in item["calcs"]]
+
+
+@pytest.mark.parametrize("lang, leave, holiday", [
+    ("zh-TW", "例假加", "國定假日加"),
+    ("vi", "ngày nghỉ định kỳ (例假), trả", "ngày lễ quốc gia, trả"),
+    ("id", "hari libur wajib (例假)", "hari libur nasional"),
+    ("th", "วันหยุดประจำสัปดาห์ (例假) จ่าย", "วันหยุดนักขัตฤกษ์"),
+])
+def test_the_sum_for_a_worked_regular_leave_is_not_called_a_public_holiday(lang, leave, holiday):
+    no_holiday_in_it = [f"2026-10-{d}" for d in range(12, 19)]
+    for data in (october(range(12, 19), 12, 18), monthly(no_holiday_in_it, "2026-10-12", "2026-10-18")):
+        [text] = sums(data, "regular_leave", lang)
+        assert leave in text and holiday not in text
+
+    for data in (october([10], 5, 11), monthly(["2026-10-10"], "2026-10-05", "2026-10-11")):
+        [text] = sums(data, "holiday_pay", lang)
+        assert holiday in text and leave not in text
