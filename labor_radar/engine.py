@@ -155,10 +155,12 @@ def _owed(assessment: Assessment) -> tuple[Fraction, Fraction]:
 
 
 def _cycle_findings(assessment: Assessment) -> tuple[Finding, ...]:
-    """Findings that depend on which day is the 休息日 or 例假, and so on the cycle start."""
+    """Findings that depend on which day is the 休息日 or 例假, and so on the cycle start.
+    The note on a cut week finds neither."""
     return tuple(
         f for r in assessment.results for f in r.findings
-        if r.rule.id == CYCLE_RULE or (r.rule.id, f.variant.removesuffix("_assumed")) == WORKED_REGULAR_LEAVE
+        if (r.rule.id == CYCLE_RULE and f.variant != "partial_week")
+        or (r.rule.id, f.variant.removesuffix("_assumed")) == WORKED_REGULAR_LEAVE
     )
 
 

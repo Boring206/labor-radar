@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator
 from datetime import date, datetime, time, timedelta
 from fractions import Fraction
-from itertools import pairwise
+from itertools import groupby, pairwise
 
 from labor_radar import fmt
 from labor_radar.i18n import Text
@@ -340,6 +340,17 @@ def check_rest_day_pay(ledger: Ledger) -> Iterator[Finding]:
                               NTD(beyond * rate)))
         yield Finding("rest_day_pay", Verdict.VIOLATION, _cycle_variant(ledger, "inferred"), (d.day,),
                       {"date": fmt.day(d.day), "hours": fmt.hours(d.hours)} | cycle_params(ledger), tuple(calcs))
+    yield from _cut_weeks(ledger)
+
+
+def _cut_weeks(ledger: Ledger) -> Iterator[Finding]:
+    """The ledger counts days outside the record as days off. If some were worked, the week may owe 休息日 pay."""
+    for _, cycle in groupby(ledger.days, key=lambda d: d.cycle):
+        days = tuple(cycle)
+        off = sum(not d.worked for d in days)
+        if len(days) < 7 and off < min(REST_DAYS_PER_CYCLE, len(days)) and not days[0].days_off_missing:
+            yield Finding("rest_day_pay", Verdict.NOTE, "partial_week", tuple(d.day for d in days),
+                          {"dates": fmt.days(d.day for d in days), "known": len(days)})
 
 
 def _holiday_extra(ledger: Ledger, day) -> Calc:

@@ -87,3 +87,40 @@ def test_days_outside_the_schedule_count_as_days_off_before_asking_about_a_make_
                     "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24"],
                    "2026-10-07", "2026-10-25")
     assert make_up_day_questions(data) == [["2026-10-25"]]
+
+
+def october(days, start, end, **employment):
+    return make([(f"2026-10-{d:02}", "09:00", "13:00") for d in days], f"2026-10-{start:02}", f"2026-10-{end:02}",
+                **employment)
+
+
+def rest_day_notes(data, lang="zh-TW"):
+    notes = report.render(run(data), lang)["notes"]
+    return [(n["dates"], n["explanation"]) for n in notes if n["rule_id"] == "rest_day_pay"]
+
+
+# 10/1 is a Thursday: with a Monday start, 9/28 to 9/30 are outside the schedule.
+@pytest.mark.parametrize("lang, words", [
+    ("zh-TW", "班表只看得到 4 天，所以沒有算這一週的休息日加班費"), ("vi", "lịch làm việc chỉ cho thấy 4 ngày"),
+    ("id", "jadwal hanya menunjukkan 4 hari"), ("th", "ตารางงานเห็นเพียง 4 วัน"),
+])
+def test_a_week_the_schedule_cuts_short_says_its_rest_day_pay_was_not_counted(lang, words):
+    worked_three_of_four = october([1, 2, 3], 1, 4)
+    notes = rest_day_notes(worked_three_of_four, lang)
+    assert [dates for dates, _ in notes] == [["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04"]]
+    assert words in notes[0][1]
+    view = report.render(run(worked_three_of_four), lang)
+    assert view["violations"] == view["needs_human"] == []
+
+    assert rest_day_notes(october([1, 2], 1, 4), lang) == []
+    assert rest_day_notes(october([5, 6], 4, 11), lang) == []
+    assert rest_day_notes(october([5, 6, 7, 8, 9, 10], 5, 11), lang) == []
+    six_days_seen_and_one_already_paid_as_rest_day = october([26, 27, 28, 29, 30, 31], 26, 31)
+    assert rest_day_notes(six_days_seen_and_one_already_paid_as_rest_day, lang) == []
+
+
+def test_the_note_on_a_cut_week_does_not_change_the_warning_about_an_unknown_week_start():
+    varies = "7 種起算日裡，有的會算出休息日或例假出勤，有的不會"
+    six_days = [text for _, text in rest_day_notes(october(range(12, 18), 12, 24, week_starts_on="unknown"))]
+    assert ["班表只看得到 1 天" in six_days[0], varies in six_days[-1]] == [True, True]
+    assert rest_day_notes(october(range(12, 17), 12, 18, week_starts_on="unknown")) == []
