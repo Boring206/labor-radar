@@ -56,3 +56,34 @@ def test_the_shift_step_asks_for_one_company_at_a_time(lang, words):
     step = page[page.index('id="shifts-card"'):page.index('id="check"')]
     hints = [CATALOGS[lang][key] for key in re.findall(r'class="hint" data-i18n="([^"]+)"', step)]
     assert words in " ".join(hints)
+
+
+# ---------- a monthly wage pays for a holiday not worked, but one that fell on a day off is owed another day off ----------
+
+def monthly(days, start, end):
+    return make([(day, "08:00", "17:00", 60) for day in days], start, end,
+                pay_basis="monthly", agreed_wage=30000, shift_system="fixed")
+
+
+def make_up_day_questions(data, lang="zh-TW"):
+    items = [i for i in report.render(run(data), lang)["needs_human"] if i["rule_id"] == "holiday_pay"]
+    assert all(i["amount"] is None for i in items)
+    return [re.findall(r"\d{4}-\d\d-\d\d", i["explanation"]) for i in items]
+
+
+@pytest.mark.parametrize("lang", CATALOGS)
+def test_a_monthly_worker_is_asked_about_the_make_up_day_when_a_holiday_used_up_a_day_off(lang):
+    data = monthly([
+        "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09",                # 10/10 holiday, 10/11 off
+        "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24",  # 10/25 holiday
+        "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27",                # 11/28 election day, 11/29 off
+        "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24",                              # 12/25 holiday, 12/26 and 12/27 off
+    ], "2026-10-05", "2026-12-27")
+    assert make_up_day_questions(data, lang) == [["2026-10-10", "2026-10-25"]]
+
+
+def test_days_outside_the_schedule_count_as_days_off_before_asking_about_a_make_up_day():
+    data = monthly(["2026-10-07", "2026-10-08", "2026-10-09",
+                    "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24"],
+                   "2026-10-07", "2026-10-25")
+    assert make_up_day_questions(data) == [["2026-10-25"]]

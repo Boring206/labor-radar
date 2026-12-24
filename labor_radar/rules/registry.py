@@ -5,7 +5,7 @@ catalogs under `rule.<id>.<variant>`; amounts are the premium or shortfall the
 article requires, shown line by line as `Calc`s.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from datetime import date, datetime, time, timedelta
 from fractions import Fraction
@@ -19,6 +19,7 @@ from labor_radar.rules.core import Calc, Finding, Gate, Rule, Verdict
 from labor_radar.rules.ledger import (
     FULL_TIME_MONTHLY_HOURS,
     NORMAL_DAY_HOURS,
+    REST_DAYS_PER_CYCLE,
     Day,
     DayKind,
     Ledger,
@@ -410,11 +411,13 @@ def check_holiday_pay(ledger: Ledger) -> Iterator[Finding]:
 def _holidays_off(ledger: Ledger, straddled: set[date]) -> Iterator[Finding]:
     """§39 照給 for a 休假 not worked. A monthly wage already includes it; an hourly wage does
     not (勞動部「時薪制勞工的權益」問2). It is owed only if the day was one the worker was
-    originally due to work, which a record of shifts worked cannot show: needs_human, no amount."""
-    if ledger.employment.pay_basis is not PayBasis.HOURLY:
-        return
+    originally due to work, which a record of shifts worked cannot show: needs_human, no amount.
+    For a monthly wage the open question is the make-up day (施行細則 §23-1)."""
     off = [d for d in ledger.days if d.kind is DayKind.OFF and d.holiday is not None and d.day not in straddled]
     regular = [d for d in off if not d.holiday.voters_only]
+    if ledger.employment.pay_basis is PayBasis.MONTHLY:
+        yield from _make_up_days(ledger, regular)
+        return
     if regular:
         yield Finding("holiday_pay", Verdict.NEEDS_HUMAN, "off_day", tuple(d.day for d in regular),
                       {"dates": fmt.days(d.day for d in regular),
@@ -423,6 +426,18 @@ def _holidays_off(ledger: Ledger, straddled: set[date]) -> Iterator[Finding]:
         if d.holiday.voters_only:
             yield Finding("holiday_pay", Verdict.NEEDS_HUMAN, "off_voting_day", (d.day,),
                           {"date": fmt.day(d.day), "holiday": d.holiday.name})
+
+
+def _make_up_days(ledger: Ledger, holidays_off: list[Day]) -> Iterator[Finding]:
+    """A holiday off likely fell on a 例假 or 休息日 when its cycle has too few days off to hold them all.
+    Days outside the record count as off, as in the ledger."""
+    worked = Counter(d.cycle for d in ledger.worked_days())
+    holidays_in = Counter(d.cycle for d in holidays_off)
+    due = [d for d in holidays_off if 7 - worked[d.cycle] < REST_DAYS_PER_CYCLE + holidays_in[d.cycle]]
+    if due:
+        yield Finding("holiday_pay", Verdict.NEEDS_HUMAN, "off_day_monthly", tuple(d.day for d in due),
+                      {"dates": fmt.days(d.day for d in due),
+                       "holidays": "、".join(d.holiday.name for d in due)})
 
 
 _HOURS_GATES = frozenset({Gate.RESPONSIBILITY_SYSTEM, Gate.SPECIAL_HOURS})
