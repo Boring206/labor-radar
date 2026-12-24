@@ -76,6 +76,7 @@
   "ui.shift.start": "Vào ca",
   "ui.shift.end": "Tan ca",
   "ui.shift.break": "Nghỉ giữa ca (phút)",
+  "ui.shift.one_employer": "Mỗi lần chỉ điền ca làm của một công ty. Nếu bạn làm ở hai nơi, hãy điền riêng từng nơi một lần. Gộp chung lại thì số tiền tính ra sẽ sai.",
   "ui.shift.hint": "Nếu giờ tan ca sớm hơn giờ vào ca, nghĩa là ca làm qua nửa đêm và tính sang ngày hôm sau.",
   "ui.paid_total": "Tổng lương phải trả ghi trên phiếu lương trong thời gian này (trước khi trừ bảo hiểm lao động và bảo hiểm y tế)",
   "ui.paid_hint": "Nếu không có phiếu lương thì để trống. Chúng tôi sẽ giả định chủ chỉ trả đúng theo lương đã thỏa thuận.",

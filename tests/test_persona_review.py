@@ -2,14 +2,17 @@
 result a worker would have read wrongly."""
 
 import json
+import re
 
 import pytest
 from conftest import agent_case, make, run
+from fastapi.testclient import TestClient
 
 from labor_radar import paperwork, report
 from labor_radar.agent.llm import ScriptedLLM, Step
 from labor_radar.agent.loop import run_turn
 from labor_radar.i18n import CATALOGS
+from labor_radar.web import app
 
 MONTH = [f"2026-10-{d:02}" for d in range(1, 32)]
 CAREGIVER = make([(d, "07:00", "21:00", 60) for d in MONTH], MONTH[0], MONTH[-1],
@@ -42,3 +45,14 @@ def test_the_assistant_tells_a_family_caregiver_the_same():
     sent = json.dumps([r.contents for r in llm.requests], ensure_ascii=False)
     assert result.report_view["claim"]["message"] == CATALOGS["zh-TW"]["claim.domestic_worker"]
     assert CATALOGS["zh-TW"]["claim.domestic_worker"] in sent and "調解申請書（草稿）" not in sent
+
+
+# ---------- shifts of two employers in one form make a shortfall that does not exist ----------
+
+@pytest.mark.parametrize("lang, words", [("zh-TW", "一次只填一家公司的班表"), ("vi", "một công ty"),
+                                         ("id", "satu perusahaan"), ("th", "บริษัทเดียว")])
+def test_the_shift_step_asks_for_one_company_at_a_time(lang, words):
+    page = TestClient(app).get("/").text
+    step = page[page.index('id="shifts-card"'):page.index('id="check"')]
+    hints = [CATALOGS[lang][key] for key in re.findall(r'class="hint" data-i18n="([^"]+)"', step)]
+    assert words in " ".join(hints)

@@ -76,6 +76,7 @@
   "ui.shift.start": "Mulai kerja",
   "ui.shift.end": "Selesai kerja",
   "ui.shift.break": "Istirahat (menit)",
+  "ui.shift.one_employer": "Sekali isi hanya untuk jadwal satu perusahaan. Kalau Anda bekerja di dua tempat, isi satu kali untuk masing-masing. Kalau digabung, jumlah yang dihitung akan salah.",
   "ui.shift.hint": "Jika jam selesai lebih awal dari jam mulai, berarti shift melewati tengah malam dan dihitung sampai hari berikutnya.",
   "ui.paid_total": "Jumlah gaji kotor di slip gaji untuk periode ini (sebelum dipotong asuransi tenaga kerja dan asuransi kesehatan)",
   "ui.paid_hint": "Jika tidak punya slip gaji, kosongkan saja. Kami akan menganggap majikan hanya membayar sesuai upah yang disepakati.",

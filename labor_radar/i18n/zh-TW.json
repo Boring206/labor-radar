@@ -76,6 +76,7 @@
   "ui.shift.start": "上班",
   "ui.shift.end": "下班",
   "ui.shift.break": "休息（分鐘）",
+  "ui.shift.one_employer": "一次只填一家公司的班表。在兩家上班的話，請分開各填一次，混在一起算出來的金額會是錯的。",
   "ui.shift.hint": "下班時間比上班早，代表跨過午夜，算到隔天。",
   "ui.paid_total": "這段期間薪資單上的應發金額（扣勞健保之前）",
   "ui.paid_hint": "沒有薪資單就留白，我們會假設雇主只照約定工資付錢。",
