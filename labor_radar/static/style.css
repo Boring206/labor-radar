@@ -221,6 +221,15 @@ button.primary:hover:not(:disabled) { background: linear-gradient(135deg, #1f548
 button.link { border: none; padding: 0 .3rem; min-height: 0; color: var(--faint); text-decoration: underline; font-weight: 500; background: none; box-shadow: none; }
 button.link:hover:not(:disabled) { color: var(--red); background: none; }
 
+/* 每家公司各一筆 */
+.jobs { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: 1.2rem; }
+#job-list:empty, .job-now:empty { display: none; }
+.jobs .chip, .job-now, .result-job > h2 { max-width: 100%; overflow-wrap: anywhere; }
+.jobs .chip[aria-current="true"], .jobs .chip[aria-current="true"]:hover:not(:disabled) { background: var(--primary); color: #fff; border-color: var(--primary); }
+#remove-ask { flex-basis: 100%; margin-top: 0; }
+#remove-ask p, .placed p { margin: 0 0 .5rem; }
+.job-now { margin: 0 0 .8rem; font-weight: 700; color: var(--primary-deep); }
+
 /* 班次表 */
 table.shifts { width: 100%; border-collapse: separate; border-spacing: 0 .5rem; margin: .5rem 0 .6rem; }
 table.shifts th { text-align: left; font-weight: 700; font-size: .8rem; color: var(--faint); padding: 0 .5rem 0 0; }
@@ -307,6 +316,8 @@ input[aria-invalid=true] { border-color: var(--red); box-shadow: 0 0 0 3px var(-
 @media (min-width: 980px) { .result-part { grid-template-columns: 250px minmax(0, 1fr); } .part-head { position: sticky; top: 170px; align-self: start; } }
 .part-head .eyebrow { font-size: .68rem; }
 .result-part > .body { min-width: 0; }
+.result-job { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.6rem; scroll-margin-top: 110px; }
+.result-job > h2 { margin: 1rem 0 0; font-size: 1.5rem; font-weight: 900; line-height: 1.4; }
 
 .finding { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: 0 .8rem; padding: 0 0 1.6rem; margin: 0 0 1.6rem; border-bottom: 1px solid var(--line); }
 .finding:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
@@ -339,6 +350,8 @@ details.law .law-meta a { font-weight: 600; }
 
 table.calc { width: 100%; border-collapse: collapse; margin: .6rem 0; font-size: .95rem; }
 table.calc td { padding: .6rem .2rem; border-bottom: 1px dashed var(--line); }
+table.calc th { padding: 0 .2rem; text-align: left; font-size: .8rem; color: var(--faint); }
+table.calc th.num { text-align: right; }
 table.calc td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-left: 1rem; }
 table.calc tr.total td { font-weight: 900; border-bottom: 1.5px solid var(--ink); }
 table.calc tr.big td { font-size: 1.3rem; color: var(--red); background: var(--red-soft); border: none; padding: .9rem 1rem; }
@@ -384,6 +397,7 @@ body:has(.result:not([hidden])) footer { display: none; }
   body { background: #fff; padding: 0; }
   .card { box-shadow: none; border: 1px solid #ddd; }
   .reveal { animation: none; }
+  .result-job + .result-job { break-before: page; }
 }
 
 /* ---------- AI 助理 ---------- */

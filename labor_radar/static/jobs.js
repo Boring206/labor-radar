@@ -1,0 +1,161 @@
+// The engine's record holds one employer, so the form holds one company at a time. A job is one company's part of the
+// form as typed: every box as text and every row of shifts, half-filled ones too. This file says which company a photo
+// belongs to and what each part says. It never touches the page.
+const FIELDS = ["relationship", "shift_system", "special_hours_arrangement", "responsibility_system",
+  "overtime_consent", "pay_basis", "week_starts_on"];
+const TEXT_BOXES = ["worker_name", "employer_name", "city", "period_start", "period_end", "agreed_wage",
+  "agreed_monthly_hours", "gross_pay"];
+const CHECK_BOXES = ["domestic_worker", "self_reported"];
+const BLANK_RECORD = {
+  employment: { relationship: "employee", shift_system: "unknown", special_hours_arrangement: "no",
+    responsibility_system: "no", overtime_consent: "unknown", pay_basis: "hourly", week_starts_on: "unknown" },
+  shifts: [],
+};
+
+const safeJson = (text) => { try { return JSON.parse(text); } catch { return null; } };
+const shiftAsTyped = ({ date, start, end, break_minutes }) => ({ date: String(date ?? ""),
+  start: String(start ?? "").slice(0, 5), end: String(end ?? "").slice(0, 5), break_minutes: String(break_minutes ?? 0) });
+const shiftKey = (shift) => `${shift.date} ${shift.start} ${shift.end}`;
+
+// `job` answers what the record leaves out.
+function recordJob(record, job = {}) {
+  const employment = record.employment ?? {};
+  const name = (who) => (who?.name === "—" ? "" : who?.name);
+  // The form has one box for what the payslips say, so several payslips go in as their sum.
+  const slips = record.payslips ?? [];
+  const text = {
+    worker_name: name(record.worker), employer_name: name(record.employer), city: record.city,
+    period_start: record.period?.start, period_end: record.period?.end,
+    agreed_wage: employment.agreed_wage, agreed_monthly_hours: employment.agreed_monthly_hours,
+    gross_pay: slips.length ? slips.reduce((sum, slip) => sum + Number(slip.gross_pay), 0) : "",
+  };
+  const next = {
+    domestic_worker: !!employment.domestic_worker, self_reported: slips.some((slip) => !!slip.self_reported),
+    rows: (record.shifts ?? []).map(shiftAsTyped), json: JSON.stringify(record, null, 2), jsonEdited: false,
+  };
+  for (const box of TEXT_BOXES) next[box] = String(text[box] ?? "");
+  for (const field of FIELDS) next[field] = employment[field] || job[field] || "";
+  return next;
+}
+
+function jobRecord(job) {
+  const employment = { agreed_wage: Number(job.agreed_wage), domestic_worker: job.domestic_worker };
+  for (const field of FIELDS) employment[field] = job[field];
+  if (job.agreed_monthly_hours !== "") employment.agreed_monthly_hours = Number(job.agreed_monthly_hours);
+  const period = { start: job.period_start, end: job.period_end };
+  const shifts = job.rows.filter((row) => row.date && row.start && row.end)
+    .map((row) => ({ ...row, break_minutes: Number(row.break_minutes || 0) }));
+  const record = {
+    worker: { name: job.worker_name || "—" },
+    employer: { name: job.employer_name || "—" },
+    city: job.city, employment, period, shifts, payslips: [],
+  };
+  const base = safeJson(job.json);
+  if (base) {
+    // Phone, address and the person in charge have no box in the form. They stay only with the name they came with.
+    if (base.worker?.name === record.worker.name) record.worker = { ...base.worker };
+    if (base.employer?.name === record.employer.name) record.employer = { ...base.employer };
+  }
+  if (job.gross_pay !== "") {
+    record.payslips = [{ period, gross_pay: Number(job.gross_pay), self_reported: job.self_reported }];
+  }
+  return record;
+}
+
+// Another company of the same worker, in the same place and over the same dates.
+function nextJob(job) {
+  const { worker, city, period } = jobRecord(job);
+  return recordJob({ ...BLANK_RECORD, worker, city, period });
+}
+
+const isBlank = (job) => !job.employer_name && !Number(job.agreed_wage) && !job.agreed_monthly_hours
+  && job.gross_pay === "" && !job.jsonEdited && !job.rows.some((row) => row.date || row.start || row.end);
+
+// Names are printed with or without accents, in full-width letters, with other spacing. Only Latin accents are dropped:
+// Thai vowel signs are marks too, and they tell words apart.
+const plain = (name) => (name ?? "").normalize("NFKD").toLowerCase()
+  .replace(/[\u0300-\u036f\s\p{P}\p{S}]/gu, "").replace(/đ/g, "d");
+
+// One name may hold the other, such as the company's with its branch. One character is too little to tell.
+function alike(a, b) {
+  const [short, long] = [plain(a), plain(b)].sort((x, y) => x.length - y.length);
+  return short === long ? short !== "" : short.length > 1 && long.includes(short);
+}
+
+// The schedule may give the worker's name in Chinese and the form in Vietnamese: that is not another worker.
+const script = (name) => ["Han", "Thai", "Latin"].find((s) => new RegExp(`\\p{Script=${s}}`, "u").test(name));
+const unlike = (a, b) => plain(a) !== "" && plain(b) !== "" && script(a) === script(b) && !alike(a, b);
+const sameCompany = (a, b) => alike(a.employer_name, b.employer_name) && !unlike(a.worker_name, b.worker_name);
+
+const draftDates = (draft) => [draft.pay_period_start, draft.pay_period_end, ...draft.shifts.map((s) => s.date)]
+  .filter(Boolean);
+
+function addDraft(job, draft) {
+  const next = { ...job, rows: job.rows.filter((row) => row.date || row.start || row.end) };
+  // The same photo read twice must not list its shifts twice.
+  const listed = new Set(next.rows.map(shiftKey));
+  next.rows.push(...draft.shifts.map(shiftAsTyped).filter((shift) => !listed.has(shiftKey(shift))));
+  next.worker_name = next.worker_name || (draft.worker_name ?? "");
+  next.employer_name = next.employer_name || (draft.employer_name ?? "");
+  if (draft.hourly_wage || draft.monthly_wage) {
+    next.pay_basis = draft.hourly_wage ? "hourly" : "monthly";
+    next.agreed_wage = String(draft.hourly_wage || draft.monthly_wage);
+  }
+  if (draft.gross_pay != null) Object.assign(next, { gross_pay: String(draft.gross_pay), self_reported: false });
+  // The period widens to hold every shift and pay period so far: a second photo may be the second half.
+  const dates = [next.period_start, next.period_end, ...draftDates(draft),
+    ...next.rows.filter((row) => row.start && row.end).map((row) => row.date)].filter(Boolean).sort();
+  next.period_start = dates[0] ?? "";
+  next.period_end = dates[dates.length - 1] ?? "";
+  return { ...next, json: JSON.stringify(jobRecord(next), null, 2), jsonEdited: false };
+}
+
+// The figures that a further photo of one company replaced. Only the worker knows which one is right.
+function replaced(before, after) {
+  const boxes = [...(Number(before.agreed_wage) ? ["pay_basis", "agreed_wage"] : []),
+    ...(before.gross_pay === "" ? [] : ["gross_pay"])];
+  return boxes.filter((box) => before[box] !== after[box] && Number(before[box]) !== Number(after[box]))
+    .map((box) => ({ box, from: before[box], to: after[box] }));
+}
+
+// `rule` says why the photo went where it did, and `choice` is the worker's own answer to that: "here" or "new".
+// `near` is the company that the photo was compared with. The jobs passed in are left as they were.
+function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
+  const here = jobs[current];
+  const find = (test) => [current, ...jobs.keys()].find((n) => test(jobs[n]));
+  const exact = find((job) => sameCompany(job, draft) && plain(job.employer_name) === plain(draft.employer_name));
+  const match = exact ?? find((job) => sameCompany(job, draft));
+  const namesake = find((job) => alike(job.employer_name, draft.employer_name));
+  const near = match ?? (plain(here.employer_name) ? namesake ?? current : current);
+
+  const untouched = (sample) => JSON.stringify(jobRecord(here)) === JSON.stringify(jobRecord(recordJob(sample, here)));
+  const listed = new Set(here.rows.map(shiftKey));
+  const isNews = plain(draft.employer_name) || draft.shifts.some((shift) => !listed.has(shiftKey(shiftAsTyped(shift))));
+  const firstRule = () => {
+    if (match !== undefined) return exact === undefined ? "alike" : "same";
+    if (isBlank(here)) return "blank";
+    if (isNews && samples.some(untouched)) return "sample";
+    if (!plain(draft.employer_name) || !plain(here.employer_name)) return "here";
+    return namesake === undefined ? "new" : "worker";
+  };
+  const rule = choice ?? firstRule();
+
+  const joins = ["same", "alike", "here"].includes(rule);
+  let at = joins ? near : current;
+  let into = rule === "sample" ? recordJob(BLANK_RECORD) : jobs[at];
+  if (rule === "new" || rule === "worker") {
+    const empty = jobs.findIndex((job, n) => n !== near && isBlank(job));
+    at = empty < 0 ? jobs.length : empty;
+    into = jobs[empty] ?? nextJob(jobs[near]);
+  }
+  if (!joins) {
+    // What was carried over from another company yields to what the photo says.
+    if (unlike(into.worker_name, draft.worker_name)) into = { ...into, worker_name: "" };
+    const carried = jobs.some((job, n) => n !== at && job.period_start === into.period_start
+      && job.period_end === into.period_end);
+    if (carried && draftDates(draft).length) into = { ...into, period_start: "", period_end: "" };
+  }
+  const after = [...jobs];
+  after[at] = addDraft(into, draft);
+  return { jobs: after, current: at, near, rule, changes: joins ? replaced(jobs[at], after[at]) : [] };
+}

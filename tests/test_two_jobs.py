@@ -136,14 +136,17 @@ def test_company_names_match_however_they_are_written(on_form, on_photo, compani
     assert len(read(first, second)) == companies
 
 
-@pytest.mark.parametrize("worker, companies", [("NGUYEN THI MO", 1), ("Nguyễn Thị Mô", 1), (None, 1), ("陳模擬", 2)])
+@pytest.mark.parametrize("worker, companies", [
+    ("NGUYEN THI MO", 1), (None, 1), ("TRAN VAN HAI", 2),
+    ("阮氏模", 1),  # a schedule may give the same worker's name in Chinese
+])
 def test_another_workers_photo_is_not_added_to_the_same_company(worker, companies):
     first, second = tea(worker_name="Nguyễn Thị Mô"), tea(worker_name=worker, days=["2026-10-19"])
     assert len(read(first, second)) == companies
 
 
 def test_a_photo_fills_the_blank_company_on_the_form(sample):
-    added = "[given.first, jobRecord(nextJob(recordJob(given.first)))]"
+    added = "[recordJob(given.first), nextJob(recordJob(given.first))].map(jobRecord)"
     form = js(added, first=sample | {"worker": sample["worker"] | {"name": "阮氏模擬"}})
     after = place(breakfast(days=["2026-11-02"]), form, current=1)
     assert names(after["form"]) == ["好喝手搖飲三民店（虛構）", "模擬早餐店"]
@@ -169,11 +172,25 @@ def test_a_photo_replaces_the_example_but_not_an_example_the_worker_changed(samp
 
 
 def test_the_photo_of_the_example_adds_nothing_to_the_example(sample):
-    reading = json.loads((SAMPLES / "schedule_lin_xiaomei.extracted.json").read_text(encoding="utf-8"))
-    draft = client.post("/api/draft?today=2026-10-20", content=json.dumps(reading)).json()
+    draft = json.loads((SAMPLES / "schedule_lin_xiaomei.extracted.json").read_text(encoding="utf-8"))
+    assert len(draft["shifts"]) == len(sample["shifts"])
     after = place(draft, [sample], samples=[sample])
     assert shifts(after["form"]) == [len(sample["shifts"])]
     assert after["form"][0]["worker"] == sample["worker"] and after["form"][0]["employer"] == sample["employer"]
+
+
+def test_a_photo_without_a_company_replaces_the_example_only_when_it_lists_something_else(sample):
+    listed = sample["shifts"][0]
+    again = place(photo(None, listed["start"], listed["end"], days=[listed["date"]]), [sample], samples=[sample])
+    assert names(again["form"]) == [sample["employer"]["name"]] and shifts(again["form"]) == [len(sample["shifts"])]
+    assert place(photo(None), [sample], samples=[sample])["form"] == read(photo(None))
+
+
+def test_a_new_company_has_the_pay_period_on_its_own_photo():
+    # A monthly wage is only checked over whole months.
+    monthly = breakfast(hourly_wage=None, monthly_wage=27000, pay_period_start="2026-10-01", pay_period_end="2026-10-31")
+    after = place(monthly, read(tea(days=["2026-09-15", "2026-10-05"])))
+    assert after["form"][1]["period"] == {"start": "2026-10-01", "end": "2026-10-31"}
 
 
 # ---------- when the page cannot tell, the worker can: the photo is placed again from where it was ----------
@@ -212,6 +229,9 @@ def test_a_figure_a_photo_replaces_is_named_with_both_values():
                                 {"box": "gross_pay", "from": "9250", "to": "10000"}]
     assert after["form"][0]["employment"]["agreed_wage"] == 200
     assert place(tea(days=["2026-10-19"]), read(tea()))["changes"] == []
+    monthly = tea(hourly_wage=None, monthly_wage=27000, days=["2026-10-19"])
+    assert place(monthly, read(tea()))["changes"] == [{"box": "pay_basis", "from": "hourly", "to": "monthly"},
+                                                      {"box": "agreed_wage", "from": "185", "to": "27000"}]
 
 
 def test_a_photo_keeps_what_the_form_knows_about_the_company(sample):
