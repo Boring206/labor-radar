@@ -190,18 +190,23 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   const lists = (rows, shift) => rows.some((row) => shiftKey(row) === shiftKey(shift));
   const addsShifts = read.some((shift) => !lists(here.rows, shift));
   const isNews = plain(draft.employer_name) || addsShifts;
-  // A company has one wage: with these shifts added, the ones already listed would be paid at the wage on the photo.
-  const otherWage = addsShifts && jobRecord(here).shifts.length > 0
-    && replaced(here, addDraft(here, draft), draft).some(({ box }) => box !== "gross_pay");
+  // A company has one wage: with this photo added, the shifts already listed would be paid at the wage on the photo.
+  const otherWage = (job) => replaced(job, addDraft(job, draft), draft).some(({ box }) => box !== "gross_pay");
   // Other hours on a day that is listed already. A photo that repeats a shift is of the same schedule.
-  const otherHours = !read.some((shift) => lists(here.rows, shift))
-    && jobRecord(here).shifts.some(({ date }) => read.some((shift) => shift.date === date));
+  const otherHours = (job) => !read.some((shift) => lists(job.rows, shift))
+    && jobRecord(job).shifts.some(({ date }) => read.some((shift) => shift.date === date));
   const firstRule = () => {
-    if (match !== undefined) return exact === undefined ? "alike" : "same";
+    if (match !== undefined) {
+      // The company shown was opened for something: a photo that does not fit its namesake is for this one.
+      if (isBlank(here) && otherWage(jobs[match])) return "wage";
+      if (isBlank(here) && otherHours(jobs[match])) return "day";
+      return exact === undefined ? "alike" : "same";
+    }
     if (isBlank(here)) return "blank";
     if (isNews && samples.some(untouched)) return "sample";
-    if (!plain(draft.employer_name) || !plain(here.employer_name)) return otherWage ? "wage" : otherHours ? "day" : "here";
-    return namesake === undefined ? "new" : "worker";
+    if (plain(draft.employer_name) && plain(here.employer_name)) return namesake === undefined ? "new" : "worker";
+    if (addsShifts && jobRecord(here).shifts.length && otherWage(here)) return "wage";
+    return otherHours(here) ? "day" : "here";
   };
   const rule = choice ?? firstRule();
 
@@ -209,8 +214,8 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   let at = joins ? near : current;
   let into = rule === "sample" ? recordJob(BLANK_RECORD) : jobs[at];
   if (["new", "worker", "wage", "day"].includes(rule)) {
-    const empty = jobs.findIndex((job, n) => n !== near && isBlank(job));
-    at = empty < 0 ? jobs.length : empty;
+    const empty = [current, ...jobs.keys()].find((n) => n !== near && isBlank(jobs[n]));
+    at = empty ?? jobs.length;
     into = jobs[empty] ?? nextJob(jobs[near]);
   }
   // What was carried over from another company yields to what the photo says, unless this company has used it already.

@@ -604,7 +604,7 @@ async function translateResult() {
 }
 
 // What the page says about where a photo went, and what the worker can answer.
-const PLACED = { here: ["placed_here", "another"], alike: ["placed_here", "another"], same: ["placed_here"],
+const PLACED = { here: ["placed_here", "another"], alike: ["placed_here", "another"], same: ["placed_here", "another"],
   new: ["placed_new", "same"], worker: ["placed_worker", "same"], wage: ["placed_wage", "same"],
   day: ["placed_day", "same"], sample: ["sample_replaced"] };
 const PLACED_LABELS = { pay_basis: "ui.pay_basis", agreed_wage: "ui.agreed_wage", gross_pay: "ui.paid_total" };
@@ -628,13 +628,13 @@ function applyDraft(draft, choice) {
 function renderPlaced() {
   if (!placed) return $("upload-placed").replaceChildren();
   const { draft, rule, near, changes, settled } = placed;
-  const [says, answer] = PLACED[rule] ?? [];
+  const [says, answer] = rule === "same" && jobs.length === 1 ? [] : PLACED[rule] ?? [];
   const value = (box, text) => (box === "pay_basis" ? tr(`ui.pay_basis.${text}`) : text);
   const lines = changes.map(({ box, from, to, read, undated, count }) => (count
     ? tr("ui.jobs.shifts_replaced", { n: count })
     : tr(undated ? "ui.jobs.undated" : read ? "ui.jobs.added_up" : "ui.jobs.changed",
       { label: tr(PLACED_LABELS[box]), old: value(box, from), new: value(box, to), read })));
-  if (says && (rule !== "same" || jobs.length > 1)) {
+  if (says) {
     lines.unshift(tr(`ui.jobs.${says}`, { company: aboutJob(near) || employerName(near) || jobLabel(near) }));
   }
   $("upload-placed").replaceChildren(...lines.map((text) => el("p", { text })), ...(answer && !settled

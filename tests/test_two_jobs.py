@@ -289,6 +289,37 @@ def test_hours_that_overlap_count_once_when_the_worker_says_it_is_one_company(ty
     assert joined["changes"] == [{"box": "shifts", "count": 5}]
 
 
+def added(record):
+    """The form after the worker pressed the button for one more company."""
+    return [record, js("jobRecord(nextJob(recordJob(given.record)))", record=record)]
+
+
+def test_a_branch_at_another_wage_goes_to_the_company_that_was_just_opened():
+    [shop] = read(tea())
+    branch = tea(start="07:00", end="12:00", hourly_wage=190)
+    after = place(branch, added(shop), current=1)
+    assert (after["rule"], after["near"], after["current"]) == ("wage", 0, 1)
+    assert [short(record) for record in after["form"]] == [550, 300]
+    joined = place(branch, added(shop), current=1, choice="here")
+    assert (joined["current"], shifts(joined["form"])) == (0, [20, 0])
+
+
+def test_a_branch_with_other_hours_goes_to_the_company_that_was_just_opened():
+    [shop] = read(tea())
+    after = place(tea(start="07:00", end="12:00"), added(shop), current=1)
+    assert (after["rule"], after["current"]) == ("day", 1)
+    assert [short(record) for record in after["form"]] == [550, 550]
+
+
+def test_a_photo_that_went_to_its_namesake_can_go_to_the_company_that_was_just_opened():
+    [shop] = read(tea())
+    later = tea(days=NOVEMBER_DAYS)
+    assert (place(later, added(shop), current=1)["rule"], shifts(place(later, added(shop), current=1)["form"])) == (
+        "same", [20, 0])
+    split = place(later, added(shop), current=1, choice="new")
+    assert (split["current"], shifts(split["form"])) == (1, [10, 10])
+
+
 def test_a_company_named_by_hand_takes_the_dates_of_its_first_photo():
     [tea_shop] = read(tea(**OCTOBER))
     opened = js("jobRecord({ ...nextJob(recordJob(given.record)), employer_name: '模擬早餐店' })", record=tea_shop)
