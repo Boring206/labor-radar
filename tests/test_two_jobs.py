@@ -566,10 +566,12 @@ def test_a_month_without_a_payslip_is_named_for_a_monthly_wage_too():
     assert job["unpaid"] == [{"start": "2026-12-01", "end": "2026-12-09"}]
 
 
-def test_neither_example_names_a_date_as_unpaid():
+def test_neither_example_comes_with_a_note_on_its_payslip():
     samples = [json.loads((SAMPLES / name).read_text(encoding="utf-8"))
                for name in ("lin_xiaomei.json", "lin_xiaomei_new_year.json")]
-    assert js("given.samples.map((record) => checkRecord(recordJob(record)).unpaid)", samples=samples) == [[], []]
+    jobs = js("given.samples.map((record) => checkRecord(recordJob(record)))", samples=samples)
+    assert [short(job.pop("record")) for job in jobs] == [1856, 1678]
+    assert jobs == [{"left": [], "unpaid": [], "moved": []}] * 2
 
 
 # ---------- the dates on the form moved by hand ----------
@@ -593,6 +595,29 @@ def test_a_payslip_with_its_dates_put_right_still_counts_beside_the_next_month()
                  later=[tea(days=NOVEMBER_DAYS), paid(NOVEMBER)])
     assert (job["left"], job["unpaid"], received(job["record"])) == ([], [], 17250)
     assert short(job["record"]) == 1800 + 50 * (196 - 185)
+
+
+def test_the_dates_printed_on_a_payslip_that_was_moved_are_named():
+    # It may as well be the payslip of another month: the shifts of October, the payslip of November alone.
+    [job] = sent(tea(), paid(NOVEMBER, 9800), typed=dates_typed(OCTOBER))
+    assert job["moved"] == [{"start": "2026-11-01", "end": "2026-11-30"}]
+    assert (job["left"], job["unpaid"], short(job["record"])) == ([], [], 0)
+    [misread] = sent(tea(), paid(LAST_YEAR, 8000), typed=dates_typed(OCTOBER) | {"gross_pay": "8000"})
+    assert (misread["moved"], short(misread["record"])) == ([{"start": "2025-10-01", "end": "2025-10-31"}], 1800)
+
+
+@pytest.mark.parametrize("photos, typed, shortfall", [
+    ([tea(), paid(NOVEMBER, 9800)], {}, 550),
+    ([tea(), paid(NOVEMBER, 9800)], dates_typed(OCTOBER) | {"gross_pay": "9250"}, 550),
+    ([tea(), paid(LAST_YEAR, 8000)], dates_typed(OCTOBER) | {"gross_pay": "8001"}, 1799),
+    ([tea(), paid(OCTOBER), paid(NOVEMBER)], dates_typed(OCTOBER), 550),
+    ([tea(), paid(OCTOBER)], {}, 550),
+    ([tea(), paid({})], {}, 550),
+    ([tea()], {}, 550),
+])
+def test_a_payslip_that_counts_for_its_own_dates_is_not_named_as_moved(photos, typed, shortfall):
+    [job] = sent(*photos, typed=typed)
+    assert (job["moved"], short(job["record"])) == ([], shortfall)
 
 
 def test_the_example_moved_to_later_weeks_keeps_its_payslip(sample):
@@ -645,7 +670,7 @@ def test_the_example_opens_over_a_blank_company_or_an_example_but_never_over_wha
 # ---------- the page ----------
 
 @pytest.mark.parametrize("language", ["zh-TW", "vi", "id", "th"])
-@pytest.mark.parametrize("note", ["ui.jobs.left_out", "ui.jobs.unpaid"])
+@pytest.mark.parametrize("note", ["ui.jobs.left_out", "ui.jobs.unpaid", "ui.jobs.moved"])
 def test_what_is_added_counts_after_the_button_that_the_note_names(language, note):
     # Any change on the form takes the result away until the worker checks again.
     strings = client.get(f"/api/i18n/{language}").json()

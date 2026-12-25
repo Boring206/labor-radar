@@ -418,6 +418,7 @@ function resultHero(view, company) {
       ...(view.left ?? []).map(({ period, gross_pay }) => el("p", { class: "hint", text: tr("ui.jobs.left_out",
         { start: period.start, end: period.end, amount: Number(gross_pay).toLocaleString("en-US") }) })),
       ...(claim.complete ? view.unpaid ?? [] : []).map((dates) => el("p", { class: "hint", text: tr("ui.jobs.unpaid", dates) })),
+      ...(view.moved ?? []).map((dates) => el("p", { class: "hint", text: tr("ui.jobs.moved", dates) })),
       el("p", { class: "who", text: `${view.worker} / ${view.employer}　${view.period.start} ~ ${view.period.end}` })),
     el("div", {},
       checked ? el("div", { class: "stats" }, stat("violation", view.violations.length), stat("needs_human", view.needs_human.length)) : null,
@@ -537,7 +538,7 @@ const postCheck = (record, count) => fetch(`/api/check?lang=${encodeURIComponent
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(record),
 });
 
-let checked = null;  // what the result on the page is about: { n, record, left, unpaid } for each company
+let checked = null;  // what the result on the page is about: { n, record, said } for each company, `said` from checkRecord
 
 // The data changed: the amount on the page, and a check still on its way, are about what it said before.
 function dropResult() {
@@ -562,13 +563,13 @@ async function runCheck() {
     switchJob(n);
     const fromJson = jsonEdited && $("json").closest("details").open;
     if (!fromJson) showPeriodFromShifts();
-    const { record, left, unpaid } = fromJson ? { record: safeJson($("json").value), left: [], unpaid: [] } : checkRecord(readJob());
+    const { record, ...said } = fromJson ? { record: safeJson($("json").value) } : checkRecord(readJob());
     if (!record) return showErrors(["JSON"], aboutJob(n));
     const problems = fromJson ? [] : formProblems();
     if (problems.length) return showErrors(problems, aboutJob(n));
     // With no shift there is nothing to check; an empty result would read as "no problem found".
     if (!record.shifts?.length) return showErrors([tr("ui.check.no_shifts")], aboutJob(n));
-    asked.push({ n, record, left, unpaid });
+    asked.push({ n, record, said });
   }
   switchJob(shown);
   $("check").disabled = $("remove-job").disabled = true;
@@ -577,7 +578,7 @@ async function runCheck() {
   try {
     const reports = [];
     // One at a time: on the trial site each request shows its own waiting message. Together they are one check.
-    for (const { n, record, left, unpaid } of asked) {
+    for (const { n, record, said } of asked) {
       const response = await postCheck(record, !reports.length);
       const body = await response.json();
       if (checked !== asked) return showErrors([tr("ui.check.changed")]);
@@ -587,7 +588,7 @@ async function runCheck() {
         switchJob(n);
         return showErrors(Array.isArray(body.detail) ? body.detail : [JSON.stringify(body.detail)], aboutJob(n));
       }
-      reports.push({ n, view: { ...body, left, unpaid } });
+      reports.push({ n, view: { ...body, ...said } });
     }
     showErrors([]);
     const mine = asked.find(({ n }) => n === current);
@@ -607,10 +608,10 @@ async function translateResult() {
   if (!checked || $("result").hidden) return;
   const [asked, language] = [checked, lang];
   const reports = [];
-  for (const { n, record, left, unpaid } of asked) {
+  for (const { n, record, said } of asked) {
     const response = await postCheck(record, false).catch(() => null);
     if (!response?.ok) return;
-    reports.push({ n, view: { ...await response.json(), left, unpaid } });
+    reports.push({ n, view: { ...await response.json(), ...said } });
     if (asked !== checked || language !== lang || $("result").hidden) return;
   }
   renderReports(reports, $("result"), false);

@@ -129,15 +129,19 @@ const sameCompany = (a, b) => alike(a.employer_name, b.employer_name) && !unlike
 const draftDates = (draft) => [draft.pay_period_start, draft.pay_period_end, ...draft.shifts.map((s) => s.date)]
   .filter(Boolean);
 
-// Whether the pay on the form is still that of the payslips, for the dates that they print. A figure typed over theirs is
-// for the dates on the form. So is theirs once the worker has moved those dates off every payslip: the year was misread,
-// for example.
-function fromSlips(job) {
+// Whether the pay on the form is still that of the payslips. A figure typed over theirs is for the dates on the form.
+const samePay = (job) => job.slips.length > 0 && paidIn(job.slips) === Number(job.gross_pay);
+
+// The dates that the payslips print, once the worker has moved the dates on the form off every one of them. The year was
+// misread, for example, and the pay is then for the dates on the form.
+function movedOff(job) {
   const { period } = jobRecord(job);
   const printed = job.slips.map((slip) => slip.period).filter(dated);
-  const moved = printed.length > 0 && printed.every((dates) => apart(dates, period));
-  return job.slips.length > 0 && paidIn(job.slips) === Number(job.gross_pay) && !moved;
+  return printed.every((dates) => apart(dates, period)) ? printed : [];
 }
+
+// Whether the pay on the form is that of the payslips, for the dates that they print.
+const fromSlips = (job) => samePay(job) && !movedOff(job).length;
 const slipsOf = (job) => (fromSlips(job) ? job.slips : jobRecord(job).payslips);
 const payPeriod = (draft) => ({ start: draft.pay_period_start, end: draft.pay_period_end });
 // Where a date is missing nobody can tell.
@@ -161,16 +165,17 @@ function unpaidDates(shifts, slips) {
 // What a check sends, the payslips that it leaves out, and the dates that it takes as not paid yet. An hourly wage is
 // owed for the shifts listed, so a payslip for dates without a single one would count as pay for the others. A monthly
 // wage is owed without shifts, so every payslip counts. A figure that the worker typed is his own. Without a payslip that
-// counts, the pay is taken to be the agreed wage.
+// counts, the pay is taken to be the agreed wage. `moved` is what the payslips print where the pay counts for the dates
+// on the form instead: only the worker knows whether they were misread or are for another month.
 function checkRecord(job) {
   const record = jobRecord(job);
-  if (!fromSlips(job)) return { record, left: [], unpaid: [] };
+  if (!fromSlips(job)) return { record, left: [], unpaid: [], moved: samePay(job) ? movedOff(job) : [] };
   const worked = (slip) => job.pay_basis !== "hourly" || !dated(slip.period)
     || record.shifts.some(({ date }) => covers(slip, date));
   const counted = job.slips.filter(worked);
   record.payslips = counted.length ? [{ ...record.payslips[0], gross_pay: paidIn(counted) }] : [];
   return { record, left: job.slips.filter((slip) => !worked(slip)),
-           unpaid: counted.length ? unpaidDates(record.shifts, job.slips) : [] };
+           unpaid: counted.length ? unpaidDates(record.shifts, job.slips) : [], moved: [] };
 }
 
 function addDraft(job, draft) {
