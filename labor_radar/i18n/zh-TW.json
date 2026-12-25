@@ -26,6 +26,7 @@
   "ui.check.shift_same": "第 {row} 筆班次（{date}）的上班和下班時間一樣，請再看一次。",
   "ui.check.shift_outside": "第 {row} 筆班次（{date}）不在紀錄期間裡。",
   "ui.check.shift_overlap": "第 {row} 筆班次（{date}）和第 {other} 筆的時間重疊。",
+  "ui.check.changed": "檢查的時候資料有改，請再按一次「開始健檢」。",
   "ui.check.failed": "檢查沒有成功，可能是網路不穩。你填的資料都還在，請再按一次「開始健檢」；還是不行就重新整理頁面。",
   "ui.upload.failed": "照片沒有讀成功，請再試一次，或直接用下面的表單填。",
   "ui.missed.shift": "讀不出這筆班次，請手動補上：{date} {start}–{end}",

@@ -184,6 +184,7 @@ function addJob() {
   showJob(jobs.length - 1);
   showErrors([]);
   settlePlaced();
+  dropResult();
   $("employer_name").focus();
 }
 
@@ -204,7 +205,7 @@ function removeJob() {
   showJob(Math.min(current, jobs.length - 1));
   showErrors([]);
   clearPlaced();
-  $("result").hidden = true;  // it still has the company that is gone
+  dropResult();
   $("add-job").focus();
 }
 
@@ -212,6 +213,7 @@ function fillForm(record) {
   jobs[current] = recordJob(record, readJob());
   showJob(current);
   clearPlaced();
+  dropResult();
 }
 
 // The form was changed by hand: the JSON below it follows, so that a check never runs on what it said before.
@@ -220,6 +222,7 @@ function formEdited() {
   jsonEdited = false;
   renderJobs();
   settlePlaced();
+  dropResult();
 }
 
 function readForm() {
@@ -520,6 +523,12 @@ const postCheck = (record, count) => fetch(`/api/check?lang=${encodeURIComponent
 
 let checked = null;  // what the result on the page is about: { n, record } for each company
 
+// The data changed: the amount on the page, and a check still on its way, are about what it said before.
+function dropResult() {
+  checked = null;
+  $("result").hidden = true;
+}
+
 async function runCheck() {
   if ($("check").disabled) return;
   const shown = current;
@@ -539,12 +548,14 @@ async function runCheck() {
   switchJob(shown);
   $("check").disabled = $("remove-job").disabled = true;
   $("remove-ask").hidden = true;
+  checked = asked;
   try {
     const reports = [];
     // One at a time: on the trial site each request shows its own waiting message. Together they are one check.
     for (const { n, record } of asked) {
       const response = await postCheck(record, !reports.length);
       const body = await response.json();
+      if (checked !== asked) return showErrors([tr("ui.check.changed")]);
       if (response.status >= 500) throw new Error(String(body.detail));
       if (!response.ok) {
         switchJob(n);
@@ -555,7 +566,6 @@ async function runCheck() {
     showErrors([]);
     const mine = asked.find(({ n }) => n === current);
     if (mine) $("json").value = JSON.stringify(mine.record, null, 2);
-    checked = asked;
     renderReports(reports);
     loadStats();
   } catch (error) {
@@ -593,6 +603,7 @@ function applyDraft(draft, choice) {
   jobs = after.jobs;
   showJob(after.current);
   showErrors([]);
+  dropResult();
   const said = (list) => JSON.stringify(list.map(jobRecord));
   // A photo that adds nothing, such as the same one again, needs no notice.
   const news = choice || after.changes.length > 0 || said(before.jobs) !== said(after.jobs);
@@ -731,8 +742,9 @@ async function init() {
   $("sample").addEventListener("click", () => loadSample(meta.sample));
   $("sample-new-year").addEventListener("click", () => loadSample(meta.sample_new_year));
   $("form-mode").addEventListener("input", (e) => {
+    if ($("result").contains(e.target)) return;  // a box ticked in the report is not the worker's data
     e.target.removeAttribute("aria-invalid");
-    if (e.target === $("json")) { jsonEdited = true; settlePlaced(); }
+    if (e.target === $("json")) { jsonEdited = true; settlePlaced(); dropResult(); }
     else if (e.target !== $("photo")) formEdited();
   });
   // Some browsers change a focused number box when the page is scrolled over it, and the amount would change unseen.

@@ -85,6 +85,35 @@ def one_company(browser, url, expect) -> None:
     page.evaluate(f"applyDraft({{ shifts: [{{ date: '{first['date']}', start: '{first['start']}:00', end: '{first['end']}:00' }}] }})")
     expect("the same photo again adds nothing", page.evaluate("readForm().shifts.length === meta.sample.shifts.length"))
 
+    day = {"date": "2026-10-18", "start": "09:00:00", "end": "12:00:00"}
+    line = base64.urlsafe_b64encode(json.dumps({"document_type": "schedule", "shifts": [day]}).encode()).decode()
+    raised = page.evaluate("JSON.stringify({ ...meta.sample, employment: { ...meta.sample.employment, agreed_wage: 300 } })")
+    page.evaluate("document.querySelector('#json').closest('details').open = true")
+    for what, change in (
+            ("the other example", lambda: page.click("#sample-new-year")),
+            ("a wage typed over", lambda: page.fill("#agreed_wage", "300")),
+            ("a shift taken out", lambda: page.locator("#shift-rows button").first.click()),
+            ("a photo", lambda: page.evaluate("applyDraft", {"shifts": [day]})),
+            ("a LINE link", lambda: page.evaluate("async (text) => { history.replaceState(null, '', `#line=${text}`); await loadLineLink(); }", line)),
+            ("the JSON typed over", lambda: page.fill("#json", raised))):
+        sample()
+        check("#result .owed")
+        change()
+        expect(f"{what}: the amount from before goes", page.locator("#result").is_hidden())
+    page.evaluate("document.querySelector('#json').closest('details').open = false")
+    sample()
+    check("#result .owed")
+    page.locator("#result .checklist input").first.check()
+    expect("ticking a line in the report leaves it on the page", page.locator("#result").is_visible())
+    page.evaluate("""() => { const send = window.fetch;
+        window.fetch = async (...asked) => { const answer = await send(...asked); window.fetch = send;
+          $("agreed_wage").value = 300; $("agreed_wage").dispatchEvent(new Event("input", { bubbles: true })); return answer; }; }""")
+    check("#errors li, #result .owed")
+    page.wait_for_function("!$('check').disabled")
+    expect("a wage typed over while the check runs: no amount for the wage from before, and the page says so",
+           page.locator("#result").is_hidden() and "資料有改" in "".join(errors()), errors())
+    expect("and what was typed stays", page.evaluate("JSON.parse($('json').value).employment.agreed_wage") == 300)
+
     sample()
     page.evaluate("document.querySelector('#json').closest('details').open = true")
     page.locator("#agreed_wage").fill("300")
@@ -268,6 +297,12 @@ def two_companies(browser, url, expect) -> None:
     cut = page.evaluate("[...document.querySelectorAll('#result pre.draft')].map((x) => x.scrollHeight - x.clientHeight)")
     expect("and both applications are printed to the end", cut == [0, 0], cut)
     page.emulate_media(media="screen")
+
+    second_chip.click()
+    expect("looking at the other company leaves the result on the page", page.locator("#result").is_visible())
+    page.click("#add-job")
+    expect("one more company takes it away, because it is not in it", page.locator("#result").is_hidden())
+    page.click("#remove-job")
 
     page.evaluate("failAt = asked.length + 2")
     page.click("#check")
