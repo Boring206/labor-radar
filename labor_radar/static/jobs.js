@@ -130,12 +130,16 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
 
   const untouched = (sample) => JSON.stringify(jobRecord(here)) === JSON.stringify(jobRecord(recordJob(sample, here)));
   const listed = new Set(here.rows.map(shiftKey));
-  const isNews = plain(draft.employer_name) || draft.shifts.some((shift) => !listed.has(shiftKey(shiftAsTyped(shift))));
+  const addsShifts = draft.shifts.some((shift) => !listed.has(shiftKey(shiftAsTyped(shift))));
+  const isNews = plain(draft.employer_name) || addsShifts;
+  // A company has one wage: with these shifts added, the ones already listed would be paid at the wage on the photo.
+  const otherWage = addsShifts && jobRecord(here).shifts.length > 0
+    && replaced(here, addDraft(here, draft)).some(({ box }) => box !== "gross_pay");
   const firstRule = () => {
     if (match !== undefined) return exact === undefined ? "alike" : "same";
     if (isBlank(here)) return "blank";
     if (isNews && samples.some(untouched)) return "sample";
-    if (!plain(draft.employer_name) || !plain(here.employer_name)) return "here";
+    if (!plain(draft.employer_name) || !plain(here.employer_name)) return otherWage ? "wage" : "here";
     return namesake === undefined ? "new" : "worker";
   };
   const rule = choice ?? firstRule();
@@ -143,7 +147,7 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   const joins = ["same", "alike", "here"].includes(rule);
   let at = joins ? near : current;
   let into = rule === "sample" ? recordJob(BLANK_RECORD) : jobs[at];
-  if (rule === "new" || rule === "worker") {
+  if (["new", "worker", "wage"].includes(rule)) {
     const empty = jobs.findIndex((job, n) => n !== near && isBlank(job));
     at = empty < 0 ? jobs.length : empty;
     into = jobs[empty] ?? nextJob(jobs[near]);

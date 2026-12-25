@@ -91,6 +91,7 @@
   "ui.jobs.placed_here": "Đã thêm ảnh này vào \"{company}\".",
   "ui.jobs.placed_new": "Công ty trong ảnh khác với \"{company}\", nên đã mở thêm một công ty và tính riêng.",
   "ui.jobs.placed_worker": "Tên người lao động trong ảnh khác với \"{company}\", nên đã mở thêm một công ty và tính riêng.",
+  "ui.jobs.placed_wage": "Mức lương thỏa thuận trong ảnh khác với \"{company}\", nên đã mở thêm một công ty và tính riêng.",
   "ui.jobs.another": "Đây là công ty khác",
   "ui.jobs.same": "Là cùng một công ty",
   "ui.jobs.sample_replaced": "Ví dụ đã được thay bằng nội dung trong ảnh của bạn.",

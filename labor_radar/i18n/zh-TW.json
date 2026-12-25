@@ -91,6 +91,7 @@
   "ui.jobs.placed_here": "這張照片已加到「{company}」。",
   "ui.jobs.placed_new": "照片上的公司和「{company}」不同，已另開一家，分開算。",
   "ui.jobs.placed_worker": "照片上的工人姓名和「{company}」不同，已另開一家，分開算。",
+  "ui.jobs.placed_wage": "照片上的約定薪資和「{company}」不同，已另開一家，分開算。",
   "ui.jobs.another": "這是另一家公司",
   "ui.jobs.same": "是同一家公司",
   "ui.jobs.sample_replaced": "範例已換成你照片上的內容。",

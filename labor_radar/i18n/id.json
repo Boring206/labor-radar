@@ -91,6 +91,7 @@
   "ui.jobs.placed_here": "Foto ini ditambahkan ke \"{company}\".",
   "ui.jobs.placed_new": "Perusahaan di foto berbeda dengan \"{company}\", jadi dibuatkan perusahaan baru dan dihitung terpisah.",
   "ui.jobs.placed_worker": "Nama pekerja di foto berbeda dengan \"{company}\", jadi dibuatkan perusahaan baru dan dihitung terpisah.",
+  "ui.jobs.placed_wage": "Upah yang disepakati di foto berbeda dengan \"{company}\", jadi dibuatkan perusahaan baru dan dihitung terpisah.",
   "ui.jobs.another": "Ini perusahaan lain",
   "ui.jobs.same": "Ini perusahaan yang sama",
   "ui.jobs.sample_replaced": "Contoh sudah diganti dengan isi foto Anda.",

@@ -580,7 +580,8 @@ async function translateResult() {
 
 // What the page says about where a photo went, and what the worker can answer.
 const PLACED = { here: ["placed_here", "another"], alike: ["placed_here", "another"], same: ["placed_here"],
-  new: ["placed_new", "same"], worker: ["placed_worker", "same"], sample: ["sample_replaced"] };
+  new: ["placed_new", "same"], worker: ["placed_worker", "same"], wage: ["placed_wage", "same"],
+  sample: ["sample_replaced"] };
 const PLACED_LABELS = { pay_basis: "ui.pay_basis", agreed_wage: "ui.agreed_wage", gross_pay: "ui.paid_total" };
 let placed = null;  // where the last photo went, and the form as it was before it
 
