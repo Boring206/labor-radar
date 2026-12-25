@@ -20,6 +20,8 @@ BLANK = "＿＿＿＿"
 STORY = {
     ("minimum_wage", "hourly"): "雙方約定時薪 {agreed} 元，低於 {since} 起每小時{name} {minimum} 元。",
     ("minimum_wage", "monthly"): "{month} 約定月薪 {agreed} 元，低於每月{name} {minimum} 元。",
+    ("minimum_wage", "part_time_hours_unknown"): "{month} 約定月薪 {agreed} 元，低於每月{name} {minimum} 元。雙方約定的每月正常工作時數待確認：如果是全職，每月少給 {gap} 元；如果是部分工時，{name}按工作時間比例計算，依班表估算為 {floor} 元。",
+    ("minimum_wage", "full_time_roster"): "{month} 約定月薪 {agreed} 元，低於每月{name} {minimum} 元。約定每月正常工作時數填 {hours} 小時，但班表至少有一週正常工時達 40 小時；如果是全職，每月少給 {gap} 元。",
     ("overtime_pay", "hourly"): "{date} 工作 {hours} 小時，其中 {overtime} 小時為延長工作時間，請求依第 24 條第 1 項給付延長工時工資。",
     ("overtime_pay", "monthly"): "{date} 工作 {hours} 小時，其中 {overtime} 小時為延長工作時間，請求依第 24 條第 1 項給付延長工時工資。",
     ("daily_hours_cap", "over_12"): "{date} 工作 {hours} 小時，超過一日 12 小時之上限。",
