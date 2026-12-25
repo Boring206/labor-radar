@@ -88,15 +88,15 @@ def test_every_kind_of_result_is_told_to_the_mediator_as_a_fact_and_a_question()
 @pytest.mark.parametrize(("data", "fact", "ask"), [
     (make(_every_day(*WEEK), *WEEK),
      "所在之週 7 日都有出勤，沒有例假", "是否因天災、事變或突發事件停止例假"),
-    (make([("2026-09-27", "22:00", "06:00")], "2026-09-21", "2026-09-28"),
-     "有一個班次跨過午夜，碰到 2026-09-28（孔子誕辰紀念日／教師節）", "哪些時數算國定假日出勤"),
+    (make([("2026-09-27", "22:00", "06:00"), ("2026-09-28", "22:00", "06:00")], "2026-09-21", "2026-09-29"),
+     "：有班次跨過午夜，碰到 2026-09-28（孔子誕辰紀念日／教師節）", "哪些時數算國定假日出勤"),
     (make([("2026-11-27", "22:00", "06:00")], "2026-11-23", "2026-11-29"),
      "碰到 2026-11-28（115年地方公職人員選舉投票日）。這一天是有投票權的勞工才放假的日子", "申請人有沒有投票權"),
     (make([("2026-10-19", "09:00", "13:00")], "2026-10-19", "2026-10-25"),
      "2026-10-25（臺灣光復暨金門古寧頭大捷紀念日）是國定假日，當天沒有上班", "當天原本有沒有排班"),
     (make_month(2026, 11, range(5), 28590, agreed_monthly_hours=168),
      "如果是全職，每月少給 910 元", "申請人是全職還是部分工時"),
-], ids=["seven days in a row", "night shift into a holiday", "night shift into polling day", "holiday off", "full-time roster"])
+], ids=["seven days in a row", "night shifts into and out of a holiday", "night shift into polling day", "holiday off", "full-time roster"])
 def test_an_open_fact_says_what_happened_and_what_to_find_out(data, fact, ask):
     text = "\n".join(paperwork.disputes(run(data)))
     assert fact in text and ask in text
