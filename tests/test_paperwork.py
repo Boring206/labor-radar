@@ -1,6 +1,6 @@
 """附件 爭點整理: the requested amount is a floor, and the open facts are listed for the mediator."""
 
-from conftest import make, run
+from conftest import make, make_month, run
 
 from labor_radar import paperwork
 
@@ -38,6 +38,16 @@ def test_unpaid_agreed_wage_is_named_among_the_counted_items():
     [line] = [x for x in paperwork.disputes(a) if "只計入" in x]
     assert "項目：約定工資未付足的部分、國定假日工資。" in line
     assert "尚待確認的事項沒有算進去" not in line
+
+
+def test_a_full_time_roster_with_no_agreed_hours_is_written_as_a_question_not_a_breach():
+    text = "\n".join(paperwork.disputes(run(make_month(2026, 11, range(5), 28590))))
+    assert "如果是全職，每月少給 910 元" in text and "如經認定成立：另可請求 910 元" in text
+
+
+def test_a_full_time_roster_with_fewer_agreed_hours_is_written_as_a_question_too():
+    text = "\n".join(paperwork.disputes(run(make_month(2026, 11, range(5), 28590, agreed_monthly_hours=168))))
+    assert "168 小時" in text and "如果是全職，每月少給 910 元" in text and "如經認定成立：另可請求 910 元" in text
 
 
 def test_a_settled_record_with_nothing_open_has_no_appendix():
