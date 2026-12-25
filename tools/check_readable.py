@@ -1,4 +1,5 @@
-"""Read the big amount the way a worker sees it: a comma whatever language the phone is set to, the whole comma, and dark ink on paper.
+"""Read and type what a worker does: the big amount has a comma whatever language the phone is set to, the whole
+comma, and dark ink on paper, and a date can be typed as eight digits.
 
     uv run uvicorn labor_radar.web:app --port 8741
     uv run --with playwright python tools/check_readable.py --url http://127.0.0.1:8741/ --chrome <chromium path>
@@ -72,6 +73,16 @@ def main() -> int:
             faint = page.evaluate(FAINT)
             expect(f"{lang} on paper: every word is dark", not faint, faint)
             page.close()
+
+        page = browser.new_page(locale="zh-TW")  # the year is typed first
+        page.goto(args.url)
+        page.wait_for_function("Object.keys(strings).length && meta.sample")
+        page.click("#add-shift")
+        for box in ("#period_start", "#period_end", "#shift-rows [name=date]"):
+            page.locator(box).first.focus()
+            page.keyboard.type("20261102")
+            typed = page.locator(box).first.input_value()
+            expect(f"{box}: eight digits are a whole date", typed == "2026-11-02", repr(typed))
         browser.close()
     print(f"{failed} failed" if failed else "all passed")
     return 1 if failed else 0

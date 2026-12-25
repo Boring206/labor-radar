@@ -111,11 +111,12 @@ function updateShiftHours() {
 }
 
 function shiftRow(shift = { date: "", start: "", end: "", break_minutes: 0 }) {
-  const input = (type, name, value) => el("input", { type, name, value: value ?? "" });
+  const input = (type, name, value, limits = {}) => el("input", { type, name, value: value ?? "", ...limits });
+  const { min, max } = $("period_start");  // without them the year box takes six digits
   const remove = el("button", { type: "button", class: "link", "data-i18n": "ui.remove", text: tr("ui.remove") });
   const cell = (key, child) => el("td", { "data-label": tr(key), "data-i18n-label": key }, child);
   const row = el("tr", {},
-    cell("ui.shift.date", input("date", "date", shift.date)),
+    cell("ui.shift.date", input("date", "date", shift.date, { min, max })),
     cell("ui.shift.start", input("time", "start", shift.start)),
     cell("ui.shift.end", input("time", "end", shift.end)),
     cell("ui.shift.break", input("number", "break_minutes", shift.break_minutes ?? 0)),
