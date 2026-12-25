@@ -119,18 +119,33 @@ const payPeriod = (draft) => ({ start: draft.pay_period_start, end: draft.pay_pe
 const dated = (period) => Boolean(period?.start && period.end);
 const apart = (a, b) => dated(a) && dated(b) && (a.end < b.start || b.end < a.start);
 
-// What a check sends, and the payslips that it leaves out. An hourly wage is owed for the shifts listed, so a payslip for
-// dates without a single one would count as pay for the others. A monthly wage is owed without shifts, and a figure that
-// the worker typed is his own.
+const covers = ({ period }, date) => period.start <= date && date <= period.end;
+
+// The dates of the shifts that no payslip covers, one range for each stretch between two payslips.
+function unpaidDates(shifts, slips) {
+  if (!slips.every(({ period }) => dated(period))) return [];
+  const ranges = {};
+  for (const date of shifts.map((shift) => shift.date).sort()) {
+    if (slips.some((slip) => covers(slip, date))) continue;
+    const before = slips.filter(({ period }) => period.end < date).length;
+    ranges[before] = { start: ranges[before]?.start ?? date, end: date };
+  }
+  return Object.values(ranges);
+}
+
+// What a check sends, the payslips that it leaves out, and the dates that it takes as not paid yet. An hourly wage is
+// owed for the shifts listed, so a payslip for dates without a single one would count as pay for the others. A monthly
+// wage is owed without shifts, and a figure that the worker typed is his own. Without a payslip that counts, the pay is
+// taken to be the agreed wage.
 function checkRecord(job) {
   const record = jobRecord(job);
   const summed = job.slips.length > 0 && paidIn(job.slips) === Number(job.gross_pay);
-  if (job.pay_basis !== "hourly" || !summed) return { record, left: [] };
-  const worked = ({ period }) => !dated(period)
-    || record.shifts.some(({ date }) => period.start <= date && date <= period.end);
+  if (job.pay_basis !== "hourly" || !summed) return { record, left: [], unpaid: [] };
+  const worked = (slip) => !dated(slip.period) || record.shifts.some(({ date }) => covers(slip, date));
   const counted = job.slips.filter(worked);
   record.payslips = counted.length ? [{ ...record.payslips[0], gross_pay: paidIn(counted) }] : [];
-  return { record, left: job.slips.filter((slip) => !worked(slip)) };
+  return { record, left: job.slips.filter((slip) => !worked(slip)),
+           unpaid: counted.length ? unpaidDates(record.shifts, job.slips) : [] };
 }
 
 function addDraft(job, draft) {

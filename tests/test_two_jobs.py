@@ -25,6 +25,7 @@ console.log(JSON.stringify(vm.runInContext(code, page)));
 """
 DAYS = [f"2026-10-{day:02}" for day in (5, 6, 7, 8, 9, 12, 13, 14, 15, 16)]
 NOVEMBER_DAYS = [f"2026-11-{day:02}" for day in (2, 3, 4, 5, 6, 9, 10, 11, 12, 13)]
+DECEMBER_DAYS = [f"2026-12-{day:02}" for day in (1, 2, 3, 4, 7, 8, 9)]
 
 
 def js(code, **given):
@@ -494,6 +495,46 @@ def test_a_monthly_wage_is_owed_without_shifts_so_every_payslip_counts():
     month = {"hourly_wage": None, "monthly_wage": 30000}
     [job] = sent(tea(**month), paid(OCTOBER, 30000, **month), paid(NOVEMBER, 30000, **month))
     assert (job["left"], received(job["record"]), short(job["record"])) == ([], 60000, 0)
+
+
+# ---------- shifts for dates without a payslip ----------
+
+@pytest.mark.parametrize("photos, unpaid, shortfall", [
+    ([tea(wage=196), tea(wage=196, start="18:00", days=DECEMBER_DAYS), paid(OCTOBER, 9800)],
+     [{"start": "2026-12-01", "end": "2026-12-09"}], 28 * 196),
+    ([tea(), tea(days=NOVEMBER_DAYS), paid(OCTOBER)],
+     [{"start": "2026-11-02", "end": "2026-11-13"}], 50 * (196 - 185) + 50 * 196),
+    # The payslip in the middle parts the two ranges.
+    ([tea(), tea(days=NOVEMBER_DAYS), tea(start="18:00", days=DECEMBER_DAYS), paid(NOVEMBER)],
+     [{"start": "2026-10-05", "end": "2026-10-16"}, {"start": "2026-12-01", "end": "2026-12-09"}],
+     50 * 196 + 50 * (196 - 185) + 28 * 196),
+])
+def test_the_dates_that_have_shifts_but_no_payslip_are_named(photos, unpaid, shortfall):
+    [job] = sent(*photos)
+    assert (job["unpaid"], short(job["record"])) == (unpaid, shortfall)
+
+
+def test_the_payslip_for_those_dates_ends_the_note():
+    [job] = sent(tea(), tea(days=NOVEMBER_DAYS), paid(OCTOBER), paid(NOVEMBER))
+    assert (job["unpaid"], short(job["record"])) == ([], 2 * 50 * (196 - 185))
+
+
+@pytest.mark.parametrize("photos, typed", [
+    ([tea(), tea(days=NOVEMBER_DAYS), paid(OCTOBER)], {"gross_pay": "18000"}),
+    ([tea(), tea(days=NOVEMBER_DAYS), paid({})], {}),
+    # Without a payslip that counts, the pay is taken to be the agreed wage.
+    ([tea(), tea(days=NOVEMBER_DAYS)], {}),
+    ([tea(), paid(NOVEMBER)], {}),
+])
+def test_no_date_is_named_as_unpaid_when_the_payslips_do_not_tell(photos, typed):
+    [job] = sent(*photos, typed=typed)
+    assert job["unpaid"] == []
+
+
+def test_neither_example_names_a_date_as_unpaid():
+    samples = [json.loads((SAMPLES / name).read_text(encoding="utf-8"))
+               for name in ("lin_xiaomei.json", "lin_xiaomei_new_year.json")]
+    assert js("given.samples.map((record) => checkRecord(recordJob(record)).unpaid)", samples=samples) == [[], []]
 
 
 # ---------- the page ----------
