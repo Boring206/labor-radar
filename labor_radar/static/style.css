@@ -400,6 +400,7 @@ body:has(.result:not([hidden])) footer { display: none; }
   .reveal { animation: none; }
   .result-job + .result-job { break-before: page; }
   pre.draft { max-height: none; }
+  .result-hero .owed { background: none; color: var(--ink); }
 }
 
 /* ---------- AI 助理 ---------- */

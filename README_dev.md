@@ -144,7 +144,7 @@ uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 |---|---|---|
 | `check_form_flow.py` | 表單填錯、漏填、連按和斷線，資料改了之後舊金額要收掉，以及兩家公司分開算。`--only two` 只跑兩家公司，對靜態版也能用 | 要，預設連 8742 |
 | `check_layout.py` | 頁首、公告列、分頁和內容左右對齊，含 AI 助理分頁，所以啟動時要有金鑰 | 要，預設連 8741 |
-| `check_readable.py` | 工人看得到的字：不管手機是哪一種語言，金額的千位都用逗號，最大的那個金額沒有被切到 | 要，預設連 8741 |
+| `check_readable.py` | 工人看得到的字：不管手機是哪一種語言，金額的千位都用逗號，最大的那個金額沒有被切到，印在紙上也看得到 | 要，預設連 8741 |
 | `check_law_links.py` | 說明裡每個條號都有連結，法條標籤點開有原文 | 不用 |
 | `check_share.py` | LINE 分享鈕、官方帳號按鈕、`?sample=` 連結 | 不用 |
 | `check_line_link.py` | LINE 機器人的連結能帶入表單；加 `--url` 可檢查線上版 | 不用 |
