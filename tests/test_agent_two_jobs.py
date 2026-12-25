@@ -73,9 +73,9 @@ def say(case, text, *calls, quoted=None, **args):
     return case, result
 
 
-def claim(case):
+def claim(case, answers=ANSWERS):
     case = case.model_copy(deep=True)
-    for path, value in ANSWERS.items():
+    for path, value in answers.items():
         put_path(case.draft, path, value)
     _, view = tools.call(case.model_copy(update={"confirmed": True}), "run_check", {}, Ctx(lang="zh-TW"))
     return view["claim"]
@@ -335,6 +335,83 @@ def test_a_photo_from_a_shop_the_worker_did_not_name_is_stored_and_asked_about(m
     assert claim(case)["required"] == "5,750"
     after, result = read(monkeypatch, case, BREAKFAST)
     assert result["ask_worker"] and facts_state(after) == facts_state(case)
+
+
+# ---------- one employer, a payslip for each month ----------
+
+OCTOBER, NOVEMBER = ("2026-10-01", "2026-10-31"), ("2026-11-01", "2026-11-30")
+
+
+def paid(monkeypatch, case, *slips):
+    """The case after these payslips. The page keeps the case between messages, so it goes through JSON each time."""
+    result = None
+    for gross_pay, *days in slips:
+        case, result = read(monkeypatch, case, payslip("晨光早餐店", gross_pay, *days), text="這是薪資單")
+        case = Case.model_validate_json(case.model_dump_json())
+    return case, result
+
+
+def settled(case, **period):
+    """The amounts for the period the payslips gave, or for the one the worker gives."""
+    answers = {path: value for path, value in ANSWERS.items() if not path.startswith("period.")}
+    owed = claim(case, answers | {f"period.{edge}": day for edge, day in period.items()})
+    return owed["required"], owed["paid"], owed["shortfall"]
+
+
+@pytest.fixture
+def both_months(monkeypatch, breakfast):
+    return read(monkeypatch, breakfast, schedule("晨光早餐店", 200, "06:00", "14:00", NEXT_MONTH))[0]
+
+
+@pytest.mark.parametrize("slips", [
+    [(8000, *OCTOBER), (8000, *NOVEMBER)], [(8000, *NOVEMBER), (8000, *OCTOBER)],
+    [(8000, *OCTOBER), (8000, *NOVEMBER), (8000, *OCTOBER)], [(8000, *OCTOBER), (8000, *OCTOBER), (8000, *NOVEMBER)],
+    [(7000, *OCTOBER), (8000, *OCTOBER), (8000, *NOVEMBER)], [(7000, *OCTOBER), (8000, *NOVEMBER), (8000, *OCTOBER)]])
+def test_two_months_paid_in_full_are_not_short(monkeypatch, both_months, slips):
+    case, result = paid(monkeypatch, both_months, *slips)
+    assert settled(case) == ("16,000", "16,000", "0") and "ask_worker" not in result
+
+
+def test_a_month_paid_short_still_shows(monkeypatch, both_months):
+    case, _ = paid(monkeypatch, both_months, (7000, *OCTOBER), (8000, *NOVEMBER))
+    assert settled(case) == ("16,000", "15,000", "1000")
+
+
+def test_the_months_may_arrive_one_after_the_other(monkeypatch, breakfast):
+    october, _ = paid(monkeypatch, breakfast, (8000, *OCTOBER))
+    november, _ = read(monkeypatch, october, schedule("晨光早餐店", 200, "06:00", "14:00", NEXT_MONTH))
+    case, _ = paid(monkeypatch, november, (8000, *NOVEMBER))
+    assert settled(case) == ("16,000", "16,000", "0")
+
+
+@pytest.mark.parametrize("slips", [[8000], [8000, 8000], [7000, 8000]])
+def test_a_payslip_sent_again_or_corrected_counts_once(monkeypatch, breakfast, slips):
+    case, result = paid(monkeypatch, breakfast, *((gross_pay, *OCTOBER) for gross_pay in slips))
+    assert settled(case) == ("8,000", "8,000", "0") and "ask_worker" not in result
+
+
+def test_payslips_without_dates_are_asked_about(monkeypatch, both_months):
+    case, result = paid(monkeypatch, both_months, (8000,), (8000,))
+    assert any("month" in ask for ask in result["ask_worker"])
+    case, _ = say(case, "兩個月一共領 16000 元", {"payslips.gross_pay": 16000})
+    assert settled(case, start="2026-10-12", end="2026-11-30") == ("16,000", "16,000", "0")
+
+
+def test_a_pay_typed_after_a_payslip_is_asked_about(monkeypatch, both_months):
+    october, _ = paid(monkeypatch, both_months, (8000, *OCTOBER))
+    _, result = say(october, "十一月也領 8000 元", {"payslips.gross_pay": 8000})
+    assert any("month" in ask for ask in result["ask_worker"])
+
+
+def test_a_payslip_for_the_shifts_of_a_typed_pay_is_not_asked_about(monkeypatch, breakfast):
+    typed, _ = say(breakfast, "這個月領 8000 元", {"payslips.gross_pay": 8000})
+    case, result = paid(monkeypatch, typed, (8000, *OCTOBER))
+    assert settled(case) == ("8,000", "8,000", "0") and "ask_worker" not in result
+
+
+def test_the_pay_of_a_month_without_shifts_cannot_hide_a_short_month(monkeypatch, breakfast):
+    _, result = paid(monkeypatch, breakfast, (7000, *OCTOBER), (8000, *NOVEMBER))
+    assert any("2026-11-01" in ask for ask in result["ask_worker"])
 
 
 # ---------- the worker's answer ----------
