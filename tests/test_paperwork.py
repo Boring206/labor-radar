@@ -105,8 +105,10 @@ def test_an_open_fact_says_what_happened_and_what_to_find_out(data, fact, ask):
 @pytest.mark.parametrize(("data", "box"), [
     (make(LONG_DAY, *WEEK), "■"),
     (make([("2026-10-12", "08:00", "22:00", 60)], *WEEK, wage=250, payslip=20000), "□"),
+    (make([("2026-10-12", "08:00", "22:00", 60)], *WEEK, wage=250, payslip=3000), "■"),
     (make_month(2026, 11, range(5), 28590), "□"),
-], ids=["a certain shortfall", "over 12 hours but paid in full", "only a possible shortfall"])
+], ids=["a certain shortfall", "over 12 hours but paid in full", "over 12 hours and paid short",
+        "only a possible shortfall"])
 def test_wages_are_ticked_only_when_a_shortfall_was_worked_out(data, box):
     draft = paperwork.mediation_draft(run(data))
     assert f"  {box} 工資（例：加班費）" in draft
@@ -131,6 +133,14 @@ def test_a_period_that_is_not_whole_months_is_not_said_to_hold_none(period):
                  pay_basis="monthly", agreed_wage=36000))
     text = "\n".join(paperwork.disputes(a))
     assert "沒有包含完整的月份" not in text and "紀錄期間不是剛好幾個完整的月份" in text
+
+
+def test_wages_asked_for_in_the_story_are_ticked_with_the_amount_left_blank():
+    shifts = _every_day("2026-10-05", "2026-10-15", "09:00", "20:00", 60, weekdays=range(5))
+    data = make(shifts, "2026-10-05", "2026-10-18", pay_basis="monthly", agreed_wage=36000)
+    draft = paperwork.mediation_draft(run(data))
+    assert "請求依第 24 條第 1 項給付延長工時工資" in draft
+    assert f"  ■ 工資（例：加班費）　請求金額：{paperwork.BLANK} 元" in draft
 
 
 def test_the_sample_draft_lists_the_rotating_shift_question_as_the_open_fact(sample):
