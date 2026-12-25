@@ -87,6 +87,9 @@ def _claim(lang: str, assessment: Assessment) -> dict:
         settled = t(lang, "claim.settled_not_checked")
     else:
         settled = t(lang, "claim.settled_assumed" if claim.paid_assumed else "claim.settled")
+    varies = next((f for r in assessment.results for f in r.findings if f.variant == "week_start_varies_owed"), None)
+    if varies:
+        settled += t(lang, "claim.week_start_varies", amount=varies.params["most"])
     no_break = next((f for r in assessment.results for f in r.findings if f.variant == "no_break"), None)
     overtime = any(f.rule_id in COMP_LEAVE_RULES for f in (*claim.components, *claim.possible))
     return {
@@ -104,7 +107,9 @@ def _claim(lang: str, assessment: Assessment) -> dict:
         if claim.agreed_unpaid else None,
         "possible_extra": fmt.money(claim.possible_shortfall) if claim.possible_shortfall else None,
         "possible_label": t(lang, "claim.possible"),
-        "rate_note": t(lang, "claim.rate_note"),
+        "rate_note": t(lang, "claim.rate_note_full_time_roster",
+                       hours=fmt.hours(assessment.record.employment.agreed_monthly_hours))
+        if assessment.ledger.full_time_by_roster else t(lang, "claim.rate_note"),
         "comp_leave": t(lang, "claim.comp_leave") if overtime else None,
     }
 

@@ -84,6 +84,28 @@ def test_pay_below_the_agreed_wage_is_named_in_the_report_and_in_the_draft():
     assert "第 22 條第 2 項" in story and "784" in story and "＿" not in story
 
 
+@pytest.mark.parametrize(("lang", "dormitory", "meals", "before_deductions"), [
+    ("zh-TW", "宿舍費", "伙食費", "扣之前"),
+    ("vi", "ký túc xá", "tiền ăn", "trước khi trừ"),
+    ("id", "asrama", "makan", "sebelum dipotong"),
+    ("th", "ค่าหอพัก", "ค่าอาหาร", "ก่อนหัก"),
+], ids=["zh-TW", "vi", "id", "th"])
+def test_take_home_pay_typed_as_gross_pay_is_pointed_out(lang, dormitory, meals, before_deductions):
+    # 薪資單應發 800 元，扣完勞健保和宿舍費匯進戶頭 650 元
+    note = report.render(run(make([(MONDAY, "08:00", "12:00")], *WEEK, payslip=650)), lang)["claim"]["agreed_unpaid"]
+    assert dormitory in note and before_deductions in note
+    label, hint = CATALOGS[lang]["ui.paid_total"], CATALOGS[lang]["ui.paid_hint"]
+    assert dormitory in label and meals in label and dormitory in hint and meals in hint
+
+
+def test_a_blank_gross_pay_counts_as_the_agreed_wage_as_the_field_says():
+    blank, full, take_home = (
+        report.render(run(make([(MONDAY, "08:00", "18:00")], *WEEK, payslip=pay)))["claim"]
+        for pay in (None, 2000, 1650))
+    assert blank["paid"] == full["paid"] and blank["shortfall"] == full["shortfall"]
+    assert int(take_home["shortfall"]) == int(blank["shortfall"]) + 350
+
+
 def test_pay_that_reaches_the_agreed_wage_says_nothing_about_it(sample):
     assert report.render(run(sample))["claim"]["agreed_unpaid"] is None
 
@@ -259,4 +281,4 @@ def test_a_notice_without_a_date_is_written_out_in_the_draft():
     later = run(make([("2028-02-01", "09:00", "13:00")], "2028-02-01", "2028-02-07"))
     draft = paperwork.mediation_draft(later)
     assert "事實：國定假日工資：\n" not in draft
-    assert "國定假日資料只涵蓋" in draft
+    assert "這些日子有沒有國定假日，沒有一起檢查。" in draft

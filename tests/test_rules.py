@@ -5,8 +5,10 @@ from datetime import date
 from fractions import Fraction
 
 import pytest
-from conftest import found, make, run
+from conftest import found, make, make_month, run
 
+from labor_radar import report
+from labor_radar.i18n import t
 from labor_radar.rules.core import Verdict
 
 MON, TUE, WED, THU, FRI, SAT, SUN = (f"2026-10-{d:02d}" for d in range(5, 12))
@@ -106,6 +108,116 @@ def test_monthly_part_timer_premiums_use_the_wage_over_agreed_hours():
     [holiday] = found(a, "holiday_pay", Verdict.VIOLATION)
     assert overtime.amount == 2 * Fraction(20000, 88) * Fraction(4, 3)
     assert holiday.amount == Fraction(20000, 30)
+
+
+# 勞動部常見問答 7160：174 小時是每週 40 小時算出來的每月平均，21 個工作日的月份只有 168 小時
+MONDAY_TO_FRIDAY, TUESDAY_TO_SATURDAY = range(5), range(1, 6)
+UNDER_174_HOURS = pytest.mark.parametrize(
+    "hours", [{}, {"agreed_monthly_hours": 168}, {"agreed_monthly_hours": 160}], ids=["blank", "168", "160"])
+
+
+@UNDER_174_HOURS
+@pytest.mark.parametrize("week_starts_on", ["monday", "unknown"])
+@pytest.mark.parametrize(("month", "weekdays"), [(11, MONDAY_TO_FRIDAY), (3, TUESDAY_TO_SATURDAY)],
+                         ids=["mon-fri", "tue-sat"])
+def test_forty_hour_weeks_with_under_174_hours_show_the_full_time_gap(month, weekdays, week_starts_on, hours):
+    a = run(make_month(2026, month, weekdays, 28590, week_starts_on=week_starts_on, **hours))
+    assert found(a, "minimum_wage", Verdict.VIOLATION) == []
+    [f] = found(a, "minimum_wage", Verdict.NEEDS_HUMAN)
+    assert f.amount == a.claim.possible_extra == 29500 - 28590
+    message = report.render(a)["claim"]["settled_message"]
+    assert "910" in message and "沒有算出短少" not in message
+
+
+@UNDER_174_HOURS
+@pytest.mark.parametrize("lang", ["zh-TW", "vi", "id", "th"])
+def test_the_full_time_gap_is_explained_in_every_language(lang, hours):
+    view = report.render(run(make_month(2026, 11, MONDAY_TO_FRIDAY, 28590, **hours)), lang)
+    [item] = [i for i in view["needs_human"] if i["rule_id"] == "minimum_wage"]
+    assert all(number in item["explanation"] for number in ("28,590", "29,500", "910", "40", "174"))
+    [calc] = item["calcs"]
+    assert "29,500" in calc["text"] and "28,590" in calc["text"] and calc["amount"] == "910"
+
+
+def test_the_full_time_gap_says_whether_the_hours_were_left_blank():
+    def explanation(**hours):
+        [f] = report.render(run(make_month(2026, 11, MONDAY_TO_FRIDAY, 28590, **hours)))["needs_human"]
+        return f["explanation"], f["calcs"][0]["text"]
+    blank, calc = explanation()
+    assert "你沒有填約定工時" in blank and "如果你是全職" in calc
+    filled, calc = explanation(agreed_monthly_hours=168)
+    assert "你填的是 168 小時" in filled and "如果你是全職" in calc and "沒有填" not in filled
+
+
+def test_the_same_month_with_174_hours_is_a_violation():
+    a = run(make_month(2026, 11, MONDAY_TO_FRIDAY, 28590, agreed_monthly_hours=174))
+    [f] = found(a, "minimum_wage")
+    assert f.verdict is Verdict.VIOLATION and f.amount == a.claim.shortfall == 910
+
+
+@pytest.mark.parametrize(("weekdays", "hours", "wage"), [(range(4), 120, 21000), (range(2), 80, 14000)])
+def test_a_part_timer_with_no_forty_hour_week_gets_no_full_time_reminder(weekdays, hours, wage):
+    a = run(make_month(2026, 11, weekdays, wage, agreed_monthly_hours=hours))
+    assert found(a, "minimum_wage") == [] and a.claim.possible_extra == 0
+
+
+def test_blank_hours_with_no_forty_hour_week_are_prorated_from_the_roster():
+    a = run(make_month(2026, 11, range(4), 20000))
+    [f] = found(a, "minimum_wage", Verdict.NEEDS_HUMAN)
+    assert f.amount == a.claim.possible_extra == 29500 * Fraction(17 * 8, 174) - 20000
+
+
+@pytest.mark.parametrize(("wage", "gap"), [(28000, 1500), (28400, 1100), (28500, 1000), (28590, 910), (29400, 100)])
+def test_a_forty_hour_roster_with_168_hours_shows_the_whole_gap_at_every_wage(wage, gap):
+    a = run(make_month(2026, 11, MONDAY_TO_FRIDAY, wage, agreed_monthly_hours=168))
+    [f] = found(a, "minimum_wage")
+    assert (f.verdict, f.variant) == (Verdict.NEEDS_HUMAN, "full_time_roster")
+    assert f.amount == a.claim.possible_shortfall == gap and a.claim.shortfall == 0
+
+
+def test_the_monthly_minimum_itself_has_no_gap_with_168_hours():
+    a = run(make_month(2026, 11, MONDAY_TO_FRIDAY, 29500, agreed_monthly_hours=168))
+    assert found(a, "minimum_wage") == []
+
+
+def test_a_part_timer_with_one_forty_hour_week_keeps_the_prorated_gap():
+    data = make_month(2026, 11, range(3), 18000, agreed_monthly_hours=120)
+    data["shifts"] += [{"date": d, "start": "09:00", "end": "18:00", "break_minutes": 60}
+                       for d in ("2026-11-05", "2026-11-06")]
+    [f] = found(run(data), "minimum_wage")
+    assert (f.verdict, f.variant) == (Verdict.NEEDS_HUMAN, "part_time")
+    assert f.amount == 29500 * Fraction(120, 174) - 18000
+
+
+@pytest.mark.parametrize(("lang", "not_below"), [("zh-TW", "沒有比它低"), ("vi", "không thấp hơn"),
+                                                 ("id", "tidak lebih rendah"), ("th", "ไม่ต่ำกว่า")])
+def test_a_wage_below_the_prorated_floor_is_never_said_to_reach_it(lang, not_below):
+    view = report.render(run(make_month(2026, 11, MONDAY_TO_FRIDAY, 28000, agreed_monthly_hours=168)), lang)
+    [item] = view["needs_human"]
+    assert "28,482.76" in item["explanation"] and not_below not in item["explanation"]
+
+
+@pytest.mark.parametrize("week_starts_on", ["monday", "unknown"])
+@pytest.mark.parametrize("hours", [{}, *({"agreed_monthly_hours": h} for h in (174, 168, 160))],
+                         ids=["blank", "174", "168", "160"])
+def test_full_time_overtime_is_the_same_whichever_monthly_hours_were_typed(hours, week_starts_on):
+    a = run(make_month(2026, 11, MONDAY_TO_FRIDAY, 36000, end="20:00", week_starts_on=week_starts_on, **hours))
+    assert a.claim.shortfall == 21 * 2 * Fraction(36000, 30 * 8) * Fraction(4, 3) == 8400
+
+
+@pytest.mark.parametrize(("hours", "wage"), [(120, 21000), (168, 33600)])
+def test_without_a_forty_hour_week_overtime_uses_the_wage_over_the_agreed_hours(hours, wage):
+    a = run(make_month(2026, 11, range(4), wage, end="20:00", agreed_monthly_hours=hours))
+    assert a.claim.shortfall == 17 * 2 * Fraction(wage, hours) * Fraction(4, 3)
+
+
+@pytest.mark.parametrize("lang", ["zh-TW", "vi", "id", "th"])
+def test_the_rate_note_says_when_168_hours_were_read_as_full_time(lang):
+    def note(weekdays):
+        data = make_month(2026, 11, weekdays, 36000, end="20:00", agreed_monthly_hours=168)
+        return report.render(run(data), lang)["claim"]["rate_note"]
+    assert "168" in note(MONDAY_TO_FRIDAY) and note(MONDAY_TO_FRIDAY).count("÷") == 2
+    assert "168" not in note(range(4)) and note(range(4)).count("÷") == 3
 
 
 def test_monthly_wage_needs_whole_months():
@@ -358,6 +470,15 @@ def test_shift_crossing_midnight_into_a_holiday_needs_a_human():
     assert f.verdict is Verdict.NEEDS_HUMAN and f.variant == "crosses_midnight"
 
 
+# 勞動部107年11月8日勞動條3字第1070131460號公告：具有投票權且該日原屬工作日的勞工才放假
+@pytest.mark.parametrize("start", ["2026-11-27", "2026-11-28"])
+def test_a_night_shift_touching_polling_day_says_that_only_voters_get_the_day_off(start):
+    [f] = found(run(make([(start, "22:00", "06:00")], "2026-11-23", "2026-11-29")), "holiday_pay")
+    assert f.verdict is Verdict.NEEDS_HUMAN
+    voters = {"zh-TW": "有投票權", "vi": "quyền bỏ phiếu", "id": "hak pilih", "th": "สิทธิเลือกตั้ง"}
+    assert all(word in t(lang, f"rule.holiday_pay.{f.variant}", **f.params) for lang, word in voters.items())
+
+
 # 紀念日及節日實施條例第10條「自公布日施行」，114年5月28日公布；中央法規標準法第13條：起算至第三日
 def test_holiday_act_is_in_effect_from_the_third_day_after_promulgation():
     def variants(day):
@@ -552,7 +673,74 @@ def test_unknown_cycle_start_that_finds_no_rest_day_work_somewhere_says_so():
     unknown = run(make(shifts, "2026-10-12", "2026-10-24", week_starts_on="unknown"))
     assert len(found(known, "rest_day_pay", Verdict.VIOLATION)) == 1
     assert found(unknown, "rest_day_pay", Verdict.VIOLATION) == []
-    assert [f.variant for f in found(unknown, "rest_day_pay", Verdict.NOTE)] == ["week_start_varies"]
+    assert [f.variant for f in found(unknown, "rest_day_pay", Verdict.NOTE)] == ["week_start_varies_owed"]
+
+
+@pytest.mark.parametrize("lang", ["zh-TW", "vi", "id", "th"])
+@pytest.mark.parametrize("payslip, owed, most", [(None, "0", "392"), (4704, "0", "392"), (4604, "100", "492"),
+                                                 (6000, "0", None)])
+def test_unknown_cycle_start_says_how_much_another_start_would_find(lang, payslip, owed, most):
+    from labor_radar import fmt, report
+    from labor_radar.model import WEEKDAYS
+
+    def record(week_starts_on):
+        shifts = [(f"2026-10-{d}", "09:00", "13:00") for d in range(12, 18)]
+        return run(make(shifts, "2026-10-12", "2026-10-24", wage=196, payslip=payslip, week_starts_on=week_starts_on))
+
+    assert fmt.money(max(record(day).claim.shortfall for day in WEEKDAYS)) == (most or "0")
+    view = report.render(record("unknown"), lang)
+    [note] = [n["explanation"] for n in view["notes"] if n["rule_id"] == "rest_day_pay"]
+    headline = view["claim"]["settled_message"]
+    assert view["claim"]["shortfall"] == owed
+    assert ("392" in note, "492" in note) == (most == "392", most == "492")
+    assert (headline is None) == (owed != "0")
+    assert ("392" in (headline or "")) == (most == "392")
+
+
+def test_the_most_another_start_would_find_is_rounded_like_the_shortfall():
+    def record(week_starts_on):
+        shifts = [(f"2026-10-{d}", "09:00", "14:00") for d in range(12, 18)]
+        return run(make(shifts, "2026-10-12", "2026-10-24", wage=196, week_starts_on=week_starts_on))
+
+    [note] = found(record("unknown"), "rest_day_pay", Verdict.NOTE)
+    # 196 × (2 × 4/3 + 3 × 5/3 − 5) = 522.67
+    assert note.params["most"] == report.render(record("monday"))["claim"]["shortfall"] == "523"
+
+
+NOVEMBER_WEEKDAYS = [d for d in range(1, 31) if date(2026, 11, d).weekday() < 5]
+
+
+@pytest.mark.parametrize("hours, days, wage, agreed_hours, owed, most", [
+    # One 休息日 of 8 hours, or two when the cycle starts on Sunday: 36000 ÷ 240 × (2 × 4/3 + 6 × 5/3) = 1900 each.
+    ({}, sorted([*NOVEMBER_WEEKDAYS, 7, 8]), 36000, None, "1900", "3,800"),
+    # Only a cycle from Thursday to Wednesday holds 40 hours, which makes the hourly rate 29500 ÷ 240, not ÷ 165.
+    # No start finds 休息日 work; the 2 hours of overtime are 2 × 4/3 × the rate.
+    ({11: "20:00"}, [5, 6, 9, 10, 11], 29500, 165, "328", "477"),
+], ids=["the start used finds 休息日 work too", "no start finds any, only the hourly rate changes"])
+def test_unknown_cycle_start_says_the_most_whenever_another_start_owes_more(hours, days, wage, agreed_hours, owed, most):
+    from labor_radar.model import WEEKDAYS
+
+    def claim(week_starts_on):
+        shifts = [(f"2026-11-{d:02d}", "09:00", hours.get(d, "18:00"), 60) for d in days]
+        employment = {"agreed_monthly_hours": agreed_hours} if agreed_hours else {}
+        a = run(make(shifts, "2026-11-01", "2026-11-30", wage=wage, pay_basis="monthly",
+                     week_starts_on=week_starts_on, **employment))
+        return report.render(a)["claim"]["shortfall"], [f.params["most"] for f in found(a, "rest_day_pay", Verdict.NOTE)
+                                                        if f.variant == "week_start_varies_owed"]
+
+    each = [int(claim(day)[0]) for day in WEEKDAYS]
+    assert (f"{min(each)}", f"{max(each):,}") == (owed, most)
+    assert claim("unknown") == (owed, [most])
+
+
+def test_the_most_another_start_would_find_says_it_leaves_out_what_needs_a_person():
+    shifts = [(f"2026-11-{d:02d}", "09:00", "18:00", 60) for d in (*range(4, 9), *range(9, 14))]
+    a = run(make(shifts, "2026-11-01", "2026-11-30", wage=25000, pay_basis="monthly", week_starts_on="unknown"))
+    [most] = [f.params["most"] for f in found(a, "rest_day_pay", Verdict.NOTE) if f.variant == "week_start_varies_owed"]
+    assert int(most.replace(",", "")) < a.claim.possible_shortfall == 29500 - 25000
+    headline = report.render(a)["claim"]["settled_message"]
+    assert "可能短少 4,500 元" in headline
+    assert f"最多會算出短少 {most} 元，需要專人判斷的項目還沒算進去" in headline
 
 
 def test_unknown_cycle_start_owes_the_least_of_the_seven_starts():

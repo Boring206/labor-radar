@@ -98,8 +98,9 @@ def random_roster(rng: random.Random) -> dict:
             busy = opens + timedelta(minutes=worked + rest)
             shifts.append(_shift(day, begin, worked, rest))
     if monthly:
-        wage = rng.choice((25000, 28000, 29500, 30000, 30900, 36000, 42000, 45800))
-        job = {"pay_basis": "monthly", "agreed_monthly_hours": 174}
+        wage = rng.choice((14000, 20000, 25000, 28000, 28590, 29500, 30000, 30900, 36000, 42000, 45800))
+        job = {"pay_basis": "monthly",
+               "agreed_monthly_hours": rng.choice((None, None, 174, 174, 168, 160, 120, 80))}
     else:
         wage = rng.choice((150, 183, 185, 190, 196, 198, 200, 204, 205, 220, 250.5))
         job = {}
@@ -122,7 +123,8 @@ def boundary_rosters():
         for rest in (0, 29, 30, 59, 60):
             yield f"one shift of {worked} min, break {rest}", roster([_shift(monday, 8 * 60, worked, rest)], monday, week[6])
     for sixth in (30, 60, 119, 120, 121, 180, 240, 479, 480, 481, 600, 720):
-        for basis in ({}, {"pay_basis": "monthly", "wage": 36000, "agreed_monthly_hours": 174}):
+        for basis in ({}, {"pay_basis": "monthly", "wage": 36000, "agreed_monthly_hours": 174},
+                      {"pay_basis": "monthly", "wage": 28590, "agreed_monthly_hours": 160}):
             span = (monday, week[6]) if not basis else (date(2026, 11, 1), date(2026, 11, 30))
             yield f"short rest-day shift {sixth} min", roster(
                 [_shift(d, 9 * 60, 480, 60) for d in week[:5]] + [_shift(week[5], 9 * 60, sixth, 0)], *span, **basis)
@@ -147,15 +149,18 @@ def boundary_rosters():
                 yield f"holiday {holiday}, {len(worked)} days worked", roster(
                     [_shift(d, 9 * 60, 480 if d != holiday else 300, 0) for d in worked if d.year > 2025],
                     max(first, date(2026, 1, 1)), first + timedelta(days=6), week_starts_on=start)
+    # (agreed hours a month, salary) on each side of the full and of the proportional monthly minimum wage.
+    agreed = ((174, 28000), (174, 29500), (174, 36000), (None, 14000), (None, 28000), (None, 28590),
+              (168, 28000), (168, 28590), (80, 13000), (80, 14000))
     for year, month in ((2026, 1), (2026, 5), (2026, 8), (2026, 11), (2027, 1)):
         first = date(year, month, 1)
         last = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
-        for off in ((5, 6), (6,), ()):
-            for worked in (480, 600):
-                for wage in (28000, 29500, 36000):
-                    yield f"{year}-{month:02d} monthly, off on {off}", roster(
-                        [_shift(d, 9 * 60, worked, 60) for d in days(first, last.day) if d.weekday() not in off],
-                        first, last, wage=wage, pay_basis="monthly", agreed_monthly_hours=174, overtime_consent="yes")
+        for off, worked in (((5, 6), 480), ((5, 6), 600), ((6,), 480), ((6,), 600), ((), 480), ((), 600),
+                            ((4, 5, 6), 480), ((5, 6), 240)):
+            for hours, wage in agreed:
+                yield f"{year}-{month:02d} monthly, off on {off}", roster(
+                    [_shift(d, 9 * 60, worked, 60) for d in days(first, last.day) if d.weekday() not in off],
+                    first, last, wage=wage, pay_basis="monthly", agreed_monthly_hours=hours, overtime_consent="yes")
     for gap in (8 * 60 - 1, 8 * 60, 11 * 60 - 1, 11 * 60, 11 * 60 + 1):
         yield f"gap of {gap} min", roster(
             [_shift(monday, 14 * 60, 480, 0), _shift(week[1], (22 * 60 + gap) % (24 * 60), 240, 0)], monday, week[6])
@@ -200,6 +205,7 @@ def differences(raw: dict):
     facts = law.facts
     job = raw["employment"]
     yield from _compare("minimum wage amount", app["amounts"]["minimum_wage"], law.minimum)
+    yield from _compare("possible minimum wage amount", app["possible"].pop("minimum_wage", F(0)), law.possible_minimum)
     yield from _compare("overtime amount", app["amounts"]["overtime_pay"], law.overtime)
     yield from _compare("rest day amount", app["amounts"]["rest_day_pay"], law.rest)
     yield from _compare("holiday amount", app["amounts"]["holiday_pay"], law.holiday)
@@ -213,7 +219,7 @@ def differences(raw: dict):
         yield ("possible regular leave amount, every day worked over the new year",
                f"app {float(app['possible']['regular_leave']):.2f}, law {float(law.leave):.2f}")
         app["possible"]["regular_leave"] = law.leave
-    yield from _compare("possible extra", sum(app["possible"].values(), F(0)), law.possible)
+    yield from _compare("possible extra", sum(app["possible"].values(), F(0)), law.possible - law.possible_minimum)
     if facts["holiday_across_midnight"] and Verdict.NEEDS_HUMAN not in app["verdicts"]["holiday_pay"]:
         yield "overnight shift into or out of a holiday: app says nothing", ""
     yield from _compare("regular leave possible amount", app["possible"]["regular_leave"], law.leave)
@@ -266,7 +272,8 @@ def main() -> int:
         print(f"\n{number:6d}  {kind}" + (f"\n        reading: {reading}" if reading else ""))
         for _, name, detail, raw in sorted(examples[kind], key=lambda e: e[0])[:2]:
             job = raw["employment"]
-            print(f"        {name}; {job['pay_basis']} {job['agreed_wage']}, cycle {job['week_starts_on']}, "
+            print(f"        {name}; {job['pay_basis']} {job['agreed_wage']}, "
+                  f"agreed hours {job.get('agreed_monthly_hours')}, cycle {job['week_starts_on']}, "
                   f"{job['shift_system']}, consent {job['overtime_consent']}; {detail}")
             for s in raw["shifts"][:9]:
                 print(f"          {s['date']} {date.fromisoformat(s['date']):%a} {s['start']}-{s['end']} break {s['break_minutes']}")

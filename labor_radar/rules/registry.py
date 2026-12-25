@@ -17,6 +17,7 @@ from labor_radar.model import NTD, WEEKDAYS, Answer, PayBasis, Shift, ShiftSyste
 from labor_radar.rules import holidays, law, minimum_wage
 from labor_radar.rules.core import Calc, Finding, Gate, Rule, Verdict
 from labor_radar.rules.ledger import (
+    FULL_TIME_FOUR_WEEKS,
     FULL_TIME_MONTHLY_HOURS,
     NORMAL_DAY_HOURS,
     REST_DAYS_PER_CYCLE,
@@ -124,7 +125,11 @@ def check_minimum_wage(ledger: Ledger) -> Iterator[Finding]:
 def _monthly_minimum(ledger: Ledger, year: int, month: int) -> Iterator[Finding]:
     """The monthly floor assumes full time (174 h). Below that, 勞動部's 部分時間工作 注意事項
     陸、二(一) prorates it by hours; that is guidance, and the full-time hours of this employer
-    may be fewer than 174, so a prorated shortfall is needs_human, never a violation."""
+    may be fewer than 174, so a prorated shortfall is needs_human, never a violation.
+
+    A month with a 40-hour week looks full time, and full time is not prorated. The whole gap is
+    then the possible amount when the agreed hours are missing, reach four such weeks (160 h),
+    or are too few for the prorated floor to show any gap."""
     e = ledger.employment
     first = date(year, month, 1)
     row = minimum_wage.in_force_on(first)
@@ -134,16 +139,24 @@ def _monthly_minimum(ledger: Ledger, year: int, month: int) -> Iterator[Finding]
               "month": f"{year}-{month:02d}", "name": row.name}
     agreed_hours = e.agreed_monthly_hours
     hours = agreed_hours if agreed_hours is not None else ledger.normal_hours(year, month)
+    gap = NTD(row.monthly - e.agreed_wage)
     if hours >= FULL_TIME_MONTHLY_HOURS:
         yield Finding("minimum_wage", Verdict.VIOLATION, "monthly", (first,), params,
-                      (Calc("calc.minimum_wage.monthly", params, NTD(row.monthly - e.agreed_wage)),))
+                      (Calc("calc.minimum_wage.monthly", params, gap),))
         return
     floor = NTD(row.monthly * hours / FULL_TIME_MONTHLY_HOURS)
-    if agreed_hours is not None and floor <= e.agreed_wage:
+    params |= {"hours": fmt.hours(hours), "full": fmt.hours(FULL_TIME_MONTHLY_HOURS), "floor": fmt.money(floor),
+               "gap": fmt.money(gap)}
+    prorated = (Calc("calc.minimum_wage.part_time", params, NTD(floor - e.agreed_wage)),) if floor > e.agreed_wage else ()
+    full_time = (Calc("calc.minimum_wage.if_full_time", params, gap),) if ledger.has_full_time_week((year, month)) else ()
+    if agreed_hours is None:
+        variant, calcs = "part_time_hours_unknown", full_time or prorated
+    elif full_time and (agreed_hours >= FULL_TIME_FOUR_WEEKS or not prorated):
+        variant, calcs = "full_time_roster", full_time
+    elif prorated:
+        variant, calcs = "part_time", prorated
+    else:
         return
-    params |= {"hours": fmt.hours(hours), "full": fmt.hours(FULL_TIME_MONTHLY_HOURS), "floor": fmt.money(floor)}
-    calcs = (Calc("calc.minimum_wage.part_time", params, NTD(floor - e.agreed_wage)),) if floor > e.agreed_wage else ()
-    variant = "part_time" if agreed_hours is not None else "part_time_hours_unknown"
     yield Finding("minimum_wage", Verdict.NEEDS_HUMAN, variant, (first,), params, calcs)
 
 
@@ -417,8 +430,10 @@ def check_holiday_pay(ledger: Ledger) -> Iterator[Finding]:
                                 {"date": fmt.day(d.day), "hours": fmt.hours(within), "rate": fmt.money(rate)},
                                 NTD(within * rate)),))
     for day in sorted(straddled):
-        yield Finding("holiday_pay", Verdict.NEEDS_HUMAN, "crosses_midnight", (day,),
-                      {"date": fmt.day(day), "holiday": holidays.on(day).name})
+        holiday = holidays.on(day)
+        yield Finding("holiday_pay", Verdict.NEEDS_HUMAN,
+                      "voting_day_crosses_midnight" if holiday.voters_only else "crosses_midnight", (day,),
+                      {"date": fmt.day(day), "holiday": holiday.name})
     yield from _holidays_off(ledger, straddled)
 
 
