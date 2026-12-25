@@ -259,7 +259,7 @@ def test_placing_a_photo_leaves_the_form_it_started_from_alone():
 # ---------- a second photo of the same company ----------
 
 def test_a_figure_a_photo_replaces_is_named_with_both_values():
-    after = place(tea(wage=200, gross_pay=10000, days=["2026-10-19"]), read(tea(gross_pay=9250)))
+    after = place(tea(wage=200, gross_pay=10000, days=["2026-10-19"], **OCTOBER), read(tea(gross_pay=9250, **OCTOBER)))
     assert after["changes"] == [{"box": "agreed_wage", "from": "185", "to": "200"},
                                 {"box": "gross_pay", "from": "9250", "to": "10000"}]
     assert after["form"][0]["employment"]["agreed_wage"] == 200
@@ -342,6 +342,16 @@ def test_what_is_typed_over_the_payslips_replaces_them_all(typed, total):
                   photos=[payslip(OCTOBER), payslip(NOVEMBER)], typed=typed,
                   later=[tea(wage=200, days=["2026-12-01"]), payslip(DECEMBER)])
     assert received(record) == total
+
+
+@pytest.mark.parametrize(("first", "second"), [(OCTOBER, {}), ({}, NOVEMBER), ({}, {})])
+def test_a_payslip_that_prints_no_dates_never_replaces_another_in_silence(first, second):
+    # Many print only the month. Two months often pay the same, so equal figures do not make them one payslip.
+    changes = js("""
+      let jobs = [recordJob(BLANK_RECORD)], changes;
+      for (const photo of given.photos) ({ jobs, changes } = placeDraft(jobs, 0, photo));
+      changes""", photos=[tea(wage=200), payslip(first), payslip(second)])
+    assert changes == [{"box": "gross_pay", "from": "10000", "to": "10000", "undated": True}]
 
 
 # ---------- the page ----------

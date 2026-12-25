@@ -98,6 +98,10 @@ def one_company(browser, url, expect) -> None:
     says = page.evaluate("""tr("ui.jobs.added_up", { label: tr("ui.paid_total"), old: 10000, read: 10000, new: 20000 })""")
     expect("and so do two photos of them, and the page says so", page.input_value("#gross_pay") == "20000"
            and says in page.locator("#upload-placed").inner_text(), page.locator("#upload-placed").inner_text())
+    page.evaluate("applyDraft", {"shifts": [], "gross_pay": 20000})
+    says = page.evaluate("""tr("ui.jobs.undated", { label: tr("ui.paid_total"), old: 20000, new: 20000 })""")
+    expect("a payslip that prints no dates is not taken for the same one in silence",
+           says in page.locator("#upload-placed").inner_text(), page.locator("#upload-placed").inner_text())
 
     draft = {"shifts": [{"date": "2026-10-05", "start": "09:00:00", "end": "18:00:00", "break_minutes": None}],
              "unreadable": ["右下角看不清楚", "讀不出這筆班次"], "year_adjusted": False,

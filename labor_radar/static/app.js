@@ -593,7 +593,7 @@ function applyDraft(draft, choice) {
   showErrors([]);
   const said = (list) => JSON.stringify(list.map(jobRecord));
   // A photo that adds nothing, such as the same one again, needs no notice.
-  const news = choice || said(before.jobs) !== said(after.jobs);
+  const news = choice || after.changes.length > 0 || said(before.jobs) !== said(after.jobs);
   placed = news ? { before, draft, rule: after.rule, near: after.near, changes: after.changes } : null;
   renderPlaced();
   if (choice) $("upload-placed").querySelector("button")?.focus();
@@ -604,7 +604,8 @@ function renderPlaced() {
   const { draft, rule, near, changes, settled } = placed;
   const [says, answer] = PLACED[rule] ?? [];
   const value = (box, text) => (box === "pay_basis" ? tr(`ui.pay_basis.${text}`) : text);
-  const lines = changes.map(({ box, from, to, read }) => tr(read ? "ui.jobs.added_up" : "ui.jobs.changed",
+  const lines = changes.map(({ box, from, to, read, undated }) => tr(
+    undated ? "ui.jobs.undated" : read ? "ui.jobs.added_up" : "ui.jobs.changed",
     { label: tr(PLACED_LABELS[box]), old: value(box, from), new: value(box, to), read }));
   if (says && (rule !== "same" || jobs.length > 1)) {
     lines.unshift(tr(`ui.jobs.${says}`, { company: aboutJob(near) || employerName(near) || jobLabel(near) }));

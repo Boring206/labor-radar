@@ -97,6 +97,7 @@
   "ui.jobs.sample_replaced": "範例已換成你照片上的內容。",
   "ui.jobs.changed": "「{label}」原本是 {old}，這張照片上是 {new}。現在用 {new} 計算，請確認哪一個才對。",
   "ui.jobs.added_up": "「{label}」原本是 {old}，這張照片上是 {read}。日期不重疊的薪資單會加起來，現在用 {new} 計算，請確認對不對。",
+  "ui.jobs.undated": "「{label}」原本是 {old}，這張照片上是 {new}。薪資單的日期不完整，看不出是不是同一個月。現在用 {new} 計算；如果是不同月份，請把金額加起來再填。",
   "ui.shift.hint": "下班時間比上班早，代表跨過午夜，算到隔天。",
   "ui.paid_total": "這段期間薪資單上的應發金額（扣勞健保之前）",
   "ui.paid_hint": "沒有薪資單就留白，我們會假設雇主只照約定工資付錢。",

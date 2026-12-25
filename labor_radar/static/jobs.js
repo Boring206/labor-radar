@@ -94,8 +94,10 @@ const draftDates = (draft) => [draft.pay_period_start, draft.pay_period_end, ...
 // A figure that the worker typed over the payslips is for the dates on the form.
 const slipsOf = (job) =>
   (job.slips.length && paidIn(job.slips) === Number(job.gross_pay) ? job.slips : jobRecord(job).payslips);
+const payPeriod = (draft) => ({ start: draft.pay_period_start, end: draft.pay_period_end });
 // Where a date is missing nobody can tell.
-const apart = (a, b) => a?.start && a.end && b.start && b.end && (a.end < b.start || b.end < a.start);
+const dated = (period) => Boolean(period?.start && period.end);
+const apart = (a, b) => dated(a) && dated(b) && (a.end < b.start || b.end < a.start);
 
 function addDraft(job, draft) {
   const next = { ...job, rows: job.rows.filter((row) => row.date || row.start || row.end) };
@@ -111,7 +113,7 @@ function addDraft(job, draft) {
   next.slips = slipsOf(job);
   if (draft.gross_pay != null) {
     // The payslip of another month comes on top. One for the same days takes the place of the one before.
-    const period = { start: draft.pay_period_start, end: draft.pay_period_end };
+    const period = payPeriod(draft);
     const others = next.slips.filter((slip) => apart(slip.period, period));
     next.slips = [{ period, gross_pay: draft.gross_pay }, ...others];
     next.gross_pay = String(paidIn(next.slips));
@@ -126,13 +128,17 @@ function addDraft(job, draft) {
 }
 
 // The figures that a further photo of one company changed. Only the worker knows which one is right. `read` is the
-// figure on the photo where the box now holds the sum of several payslips.
-function replaced(before, after) {
-  const boxes = [...(Number(before.agreed_wage) ? ["pay_basis", "agreed_wage"] : []),
-    ...(before.gross_pay === "" ? [] : ["gross_pay"])];
-  return boxes.filter((box) => before[box] !== after[box] && Number(before[box]) !== Number(after[box]))
-    .map((box) => ({ box, from: before[box], to: after[box],
-      ...(box === "gross_pay" && after.slips.length > 1 && { read: String(after.slips[0].gross_pay) }) }));
+// figure on the photo where the box now holds the sum of several payslips. `undated` means that the two payslips may be
+// for the same days or not. Two months often pay the same, so that is said even where the figures are equal.
+function replaced(before, after, draft) {
+  const differs = (box) => before[box] !== after[box] && Number(before[box]) !== Number(after[box]);
+  const change = (box, more) => ({ box, from: before[box], to: after[box], ...more });
+  const changes = Number(before.agreed_wage) ? ["pay_basis", "agreed_wage"].filter(differs).map((box) => change(box)) : [];
+  if (before.gross_pay === "" || draft.gross_pay == null) return changes;
+  const periods = [payPeriod(draft), ...slipsOf(before).map((slip) => slip.period)];
+  if (!periods.every(dated)) return [...changes, change("gross_pay", { undated: true })];
+  if (!differs("gross_pay")) return changes;
+  return [...changes, change("gross_pay", after.slips.length > 1 && { read: String(draft.gross_pay) })];
 }
 
 // `rule` says why the photo went where it did, and `choice` is the worker's own answer to that: "here" or "new".
@@ -151,7 +157,7 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   const isNews = plain(draft.employer_name) || addsShifts;
   // A company has one wage: with these shifts added, the ones already listed would be paid at the wage on the photo.
   const otherWage = addsShifts && jobRecord(here).shifts.length > 0
-    && replaced(here, addDraft(here, draft)).some(({ box }) => box !== "gross_pay");
+    && replaced(here, addDraft(here, draft), draft).some(({ box }) => box !== "gross_pay");
   const firstRule = () => {
     if (match !== undefined) return exact === undefined ? "alike" : "same";
     if (isBlank(here)) return "blank";
@@ -178,5 +184,5 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   }
   const after = [...jobs];
   after[at] = addDraft(into, draft);
-  return { jobs: after, current: at, near, rule, changes: joins ? replaced(jobs[at], after[at]) : [] };
+  return { jobs: after, current: at, near, rule, changes: joins ? replaced(jobs[at], after[at], draft) : [] };
 }
