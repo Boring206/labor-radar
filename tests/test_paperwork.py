@@ -124,6 +124,15 @@ def test_the_day_taken_as_the_rest_day_is_not_called_the_shortest_when_another_d
         assert "2026-11-08" in text and shortest not in text, lang
 
 
+@pytest.mark.parametrize("period", [("2026-10-01", "2026-11-15"), ("2026-11-03", "2026-11-20")],
+                         ids=["a whole month and a half", "no whole month"])
+def test_a_period_that_is_not_whole_months_is_not_said_to_hold_none(period):
+    a = run(make(_every_day(*period, "09:00", "18:00", 60, weekdays=range(5)), *period,
+                 pay_basis="monthly", agreed_wage=36000))
+    text = "\n".join(paperwork.disputes(a))
+    assert "沒有包含完整的月份" not in text and "紀錄期間不是剛好幾個完整的月份" in text
+
+
 def test_the_sample_draft_lists_the_rotating_shift_question_as_the_open_fact(sample):
     draft = paperwork.mediation_draft(run(sample))
     appendix = draft[draft.index("附件　爭點整理"):]

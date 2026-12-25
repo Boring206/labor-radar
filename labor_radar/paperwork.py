@@ -24,7 +24,7 @@ STORY = {
     ("minimum_wage", "part_time_hours_unknown"): "{month} 約定月薪 {agreed} 元，低於每月{name} {minimum} 元。雙方約定的每月正常工作時數待確認：如果是全職，每月少給 {gap} 元；如果是部分工時，{name}按工作時間比例計算，依班表估算為 {floor} 元。",
     ("minimum_wage", "full_time_roster"): "{month} 約定月薪 {agreed} 元，低於每月{name} {minimum} 元。約定每月正常工作時數填 {hours} 小時，但班表至少有一週正常工時達 40 小時；如果是全職，每月少給 {gap} 元。",
     ("minimum_wage", "part_time"): "{month} 約定月薪 {agreed} 元，約定每月正常工作時數 {hours} 小時。按全職每月 {full} 小時的比例計算，每月{name}是 {floor} 元，約定月薪低於這個金額。",
-    ("minimum_wage", "partial_month"): "紀錄期間沒有包含完整的月份，所以沒有比較約定月薪和每月最低工資。",
+    ("minimum_wage", "partial_month"): "紀錄期間不是剛好幾個完整的月份，所以沒有比較約定月薪和每月最低工資。",
     ("minimum_wage", "out_of_range"): "紀錄有部分日期不在 {first} 至 {last} 之間，這些日子的最低工資沒有一起檢查。",
     ("overtime_pay", "hourly"): "{date} 工作 {hours} 小時，其中 {overtime} 小時為延長工作時間，請求依第 24 條第 1 項給付延長工時工資。",
     ("overtime_pay", "monthly"): "{date} 工作 {hours} 小時，其中 {overtime} 小時為延長工作時間，請求依第 24 條第 1 項給付延長工時工資。",
