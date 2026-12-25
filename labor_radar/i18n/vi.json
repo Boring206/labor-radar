@@ -27,6 +27,7 @@
   "ui.check.shift_outside": "Ca số {row} ({date}) nằm ngoài thời gian ghi chép.",
   "ui.check.shift_overlap": "Ca số {row} ({date}) trùng giờ với ca số {other}.",
   "ui.check.changed": "Dữ liệu đã thay đổi trong lúc kiểm tra. Hãy bấm kiểm tra lại.",
+  "ui.check.not_loaded": "Chương trình kiểm tra chưa tải xong, có thể do mất mạng. Dữ liệu bạn điền vẫn còn. Hãy bấm kiểm tra lại để tải lại; nếu vẫn không được, hãy tải lại trang.",
   "ui.check.failed": "Kiểm tra không thành công, có thể do mạng không ổn định. Dữ liệu bạn điền vẫn còn. Hãy bấm kiểm tra lại; nếu vẫn không được, hãy tải lại trang.",
   "ui.upload.failed": "Không đọc được ảnh. Hãy thử lại hoặc điền biểu mẫu bên dưới.",
   "ui.missed.shift": "Không đọc được ca làm này, vui lòng tự điền thêm: {date} {start}–{end}",

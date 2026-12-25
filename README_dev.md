@@ -148,6 +148,7 @@ uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 | `check_share.py` | LINE 分享鈕、官方帳號按鈕、`?sample=` 連結 | 不用 |
 | `check_line_link.py` | LINE 機器人的連結能帶入表單；加 `--url` 可檢查線上版 | 不用 |
 | `check_static_stats.py` | 線上試用版只送計數，不送其他東西 | 不用 |
+| `check_static_load.py` | 線上試用版下載到一半斷線：要說出來，再按一次會重新下載 | 不用，但要連網，Python 從 CDN 下載 |
 
 ## 每年要更新的資料
 

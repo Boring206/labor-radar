@@ -27,6 +27,7 @@
   "ui.check.shift_outside": "Shift ke-{row} ({date}) berada di luar periode catatan.",
   "ui.check.shift_overlap": "Shift ke-{row} ({date}) bertumpuk dengan shift ke-{other}.",
   "ui.check.changed": "Data berubah saat pemeriksaan berlangsung. Tekan tombol periksa sekali lagi.",
+  "ui.check.not_loaded": "Program pemeriksaan belum selesai diunduh, mungkin karena jaringan terputus. Data yang Anda isi masih ada. Tekan tombol periksa sekali lagi untuk mengunduh ulang; jika tetap gagal, muat ulang halaman.",
   "ui.check.failed": "Pemeriksaan gagal, mungkin karena jaringan tidak stabil. Data yang Anda isi masih ada. Tekan tombol periksa sekali lagi; jika tetap gagal, muat ulang halaman.",
   "ui.upload.failed": "Foto gagal dibaca. Coba lagi atau isi formulir di bawah.",
   "ui.missed.shift": "Shift ini tidak terbaca, silakan isi sendiri: {date} {start}–{end}",

@@ -12,7 +12,7 @@
     th: "ใช้ครั้งแรก: กำลังเตรียมตัวตรวจบนเครื่องของคุณ (ประมาณ 10–20 วินาที)…",
   };
   const realFetch = window.fetch.bind(window);
-  const workerUrl = new URL("static/engine-worker.js", SITE);
+  const workerUrl = new URL("static/engine-worker.js?v=2", SITE);
   const workerSource = URL.createObjectURL(new Blob([`import "${workerUrl}";`], { type: "text/javascript" }));
   const pending = new Map();
   let worker = null;
@@ -106,7 +106,7 @@
       const done = toast(lang);
       const answer = await ask(String(init.body), lang, path.endsWith(".md"));
       done();
-      if (answer.error) return respond(503, { detail: [answer.error] });
+      if (answer.error) return respond(ready ? 500 : 503, { detail: [answer.error] });  // 503: the engine never arrived
       const out = JSON.parse(answer.out);
       if (path === "/api/check" && out.status === 200 && url.searchParams.get("count") !== "false") {
         const meta = await getMeta();

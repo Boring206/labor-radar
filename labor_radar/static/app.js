@@ -556,6 +556,7 @@ async function runCheck() {
       const response = await postCheck(record, !reports.length);
       const body = await response.json();
       if (checked !== asked) return showErrors([tr("ui.check.changed")]);
+      if (response.status === 503) return showErrors([tr("ui.check.not_loaded")]);  // the trial site's engine
       if (response.status >= 500) throw new Error(String(body.detail));
       if (!response.ok) {
         switchJob(n);

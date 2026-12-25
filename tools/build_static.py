@@ -147,7 +147,7 @@ def main(out: Path, base: str = "", stats_url: str = "", line_oa: str = "") -> N
     anchor = '<script src="/static/app.js'
     if page.count(anchor) != 1:
         raise SystemExit("index.html no longer loads /static/app.js exactly once")
-    page = page.replace(anchor, '<script src="/static/browser-api.js?v=6"></script>\n  ' + anchor)
+    page = page.replace(anchor, '<script src="/static/browser-api.js?v=7"></script>\n  ' + anchor)
     page = page.replace('="/static/', f'="{base.rstrip("/")}/static/')
     (out / "index.html").write_text(page, encoding="utf-8")
     print(f"built {out} ({sum(1 for p in out.rglob('*') if p.is_file())} files)")
