@@ -593,6 +593,14 @@ def test_a_month_that_the_worker_takes_off_the_form_does_not_pay_for_the_other()
 
 # ---------- the page ----------
 
+@pytest.mark.parametrize("language", ["zh-TW", "vi", "id", "th"])
+@pytest.mark.parametrize("note", ["ui.jobs.left_out", "ui.jobs.unpaid"])
+def test_what_is_added_counts_after_the_button_that_the_note_names(language, note):
+    # Any change on the form takes the result away until the worker checks again.
+    strings = client.get(f"/api/i18n/{language}").json()
+    assert strings["ui.check"] in strings[note]
+
+
 def test_the_page_loads_the_companies_before_the_form_that_uses_them():
     page = client.get("/").text
     assert 0 < page.index('src="/static/jobs.js?v=') < page.index('src="/static/app.js?v=')
