@@ -285,6 +285,63 @@ def test_a_photo_keeps_a_row_the_worker_has_not_finished():
     assert half in rows and len(rows) == 12
 
 
+# ---------- several payslips of one company ----------
+
+OCTOBER = {"pay_period_start": "2026-10-01", "pay_period_end": "2026-10-31"}
+NOVEMBER = {"pay_period_start": "2026-11-01", "pay_period_end": "2026-11-30"}
+DECEMBER = {"pay_period_start": "2026-12-01", "pay_period_end": "2026-12-31"}
+
+
+def payslip(dates, gross_pay=10000):
+    """A payslip prints the pay and the dates it is for, and seldom the shifts."""
+    return tea(wage=200, days=[], document_type="payslip", gross_pay=gross_pay, **dates)
+
+
+def received(record):
+    [slip] = record["payslips"]
+    return slip["gross_pay"]
+
+
+@pytest.mark.parametrize("order", ["work10 pay10 work11 pay11", "work10 work11 pay10 pay11", "pay11 pay10 work11 work10"])
+def test_two_months_that_were_paid_in_full_leave_nothing_owed(order):
+    photos = {"work10": tea(wage=200), "pay10": payslip(OCTOBER), "pay11": payslip(NOVEMBER),
+              "work11": tea(wage=200, days=[f"2026-11-{day:02}" for day in (2, 3, 4, 5, 6, 9, 10, 11, 12, 13)])}
+    [record] = read(*(photos[name] for name in order.split()))
+    # 50 hours at 200 in each month.
+    assert (len(record["shifts"]), received(record)) == (20, 20000)
+    assert int(check(record)["claim"]["shortfall"]) == 0
+
+
+def test_a_payslip_takes_the_place_of_the_one_for_the_same_dates_only():
+    [record] = read(payslip(OCTOBER), payslip(NOVEMBER), payslip(NOVEMBER, 9500), payslip(NOVEMBER, 9500))
+    assert received(record) == 19500
+
+
+def test_a_further_payslip_is_named_with_its_own_figure_and_the_sum():
+    after = place(payslip(NOVEMBER, 9500), read(payslip(OCTOBER)))
+    assert after["changes"] == [{"box": "gross_pay", "from": "10000", "to": "19500", "read": "9500"}]
+
+
+def test_a_total_typed_by_hand_is_for_the_dates_on_the_form():
+    period = {"start": "2026-10-01", "end": "2026-11-30"}
+    typed = read(tea())[0] | {"period": period,
+                              "payslips": [{"period": period, "gross_pay": 19000, "self_reported": True}]}
+    later = place(payslip(DECEMBER), [typed])["form"][0]
+    assert received(later) == 29000 and later["payslips"][0]["self_reported"] is True
+    # November may be in that total already, so the photo's figure is used and both are named.
+    within = place(payslip(NOVEMBER), [typed])
+    assert within["changes"] == [{"box": "gross_pay", "from": "19000", "to": "10000"}]
+
+
+def test_a_total_typed_over_the_payslips_replaces_them_all():
+    after = js("""
+      const read = (jobs, draft) => placeDraft(jobs, 0, draft).jobs;
+      const [job] = given.photos.reduce(read, [recordJob(BLANK_RECORD)]);
+      read([{ ...job, gross_pay: "19000" }], given.next).map(jobRecord)""",
+               photos=[payslip(OCTOBER), payslip(NOVEMBER)], next=payslip(DECEMBER))
+    assert received(after[0]) == 29000
+
+
 # ---------- the page ----------
 
 def test_the_page_loads_the_companies_before_the_form_that_uses_them():
