@@ -136,8 +136,8 @@ def _is_other_employer(case: Case, name: str | None) -> bool:
 
 
 def _employer_problem(case: Case, name: str | None, args: dict, ctx: Ctx) -> str | None:
-    """A case has one wage, so a second employer's shifts would be paid at the first one's. Only the worker can
-    say that two names are one employer."""
+    """A case has one wage, so the shifts of one employer would be counted at the wage of the other. Only the
+    worker can say that two names are one employer."""
     if not _is_other_employer(case, name):
         return None
     quote = args.get("same_employer_quote")
