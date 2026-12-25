@@ -696,11 +696,13 @@ function decodeBase64Url(input) {
   }
 }
 
-async function loadLineLink() {
-  if (!location.hash.startsWith("#line=")) return;
-  const text = decodeBase64Url(location.hash.slice("#line=".length));
+async function loadLineLink(link = location.hash) {
+  if (!link.startsWith("#line=")) return;
+  const text = decodeBase64Url(link.slice("#line=".length));
   // The schedule leaves the address once it is in the form or can never be. Until then a reload can try again.
-  const clearAddress = () => history.replaceState(null, "", location.pathname + location.search);
+  // The address may hold the next link by then, and that one stays.
+  const waiting = () => location.hash === link;
+  const clearAddress = () => { if (waiting()) history.replaceState(null, "", location.pathname + location.search); };
   if (text === null) { clearAddress(); $("upload-status").textContent = tr("ui.line.bad_link"); return; }
   try {
     const response = await fetch(`/api/draft?today=${encodeURIComponent(localDate())}`, {
@@ -714,7 +716,7 @@ async function loadLineLink() {
     $("upload-status").textContent = draftStatus(tr("ui.line.loaded"), draft);
     $("upload-card").scrollIntoView({ behavior: "smooth" });
   } catch {
-    $("upload-status").textContent = tr(location.hash ? "ui.line.not_loaded" : "ui.line.bad_link");
+    $("upload-status").textContent = tr(waiting() ? "ui.line.not_loaded" : "ui.line.bad_link");
   }
 }
 
@@ -740,8 +742,6 @@ async function runExtract() {
 }
 
 async function init() {
-  // A desktop browser may open the next LINE link in this tab, changing only the fragment: start over as a new page would.
-  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#line=")) location.reload(); });
   let words;
   try {
     [meta, words] = await Promise.all([fetchTwice("/api/meta"), fetchStrings()]);
@@ -802,7 +802,16 @@ async function init() {
     fillForm(preset);
     await runCheck();
   }
-  await loadLineLink();
+  // A desktop browser may open the next LINE link in this tab, changing only the fragment. It joins the companies on
+  // the form, after the link before it is read.
+  let linkRead = loadLineLink();
+  window.addEventListener("hashchange", () => {
+    const link = location.hash;
+    if (!link.startsWith("#line=")) return;
+    setMode("form");
+    linkRead = linkRead.then(() => loadLineLink(link));
+  });
+  await linkRead;
 }
 
 // The current step is the last one whose top has passed 40% of the window.

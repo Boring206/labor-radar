@@ -127,6 +127,16 @@ def test_the_same_photo_twice_lists_its_shifts_once():
     assert shifts(read(tea(), breakfast(), tea(), breakfast())) == [10, 10]
 
 
+def test_the_same_photo_without_a_company_is_found_again_after_another_company_was_added():
+    first, second = photo(None), photo(None, "07:00", "12:00", 190)
+    form = read(first, second)
+    assert shifts(form) == [10, 10]
+    again = place(first, form, current=1)
+    assert (again["form"], again["current"]) == (form, 0)
+    opened = place(first, [form[0], js("BLANK_RECORD")], current=1)
+    assert (shifts(opened["form"]), opened["current"]) == ([10, 0], 0)
+
+
 @pytest.mark.parametrize("on_form, on_photo, companies", [
     ("模擬手搖飲店", "模擬 手搖飲店", 1), ("模擬手搖飲店", "模擬手搖飲店（信義店）", 1),
     ("模擬手搖飲信義店", "模擬手搖飲", 1), ("Mock Tea", "ＭＯＣＫ　ＴＥＡ", 1),

@@ -1,5 +1,6 @@
 """Acceptance check: the link the LINE bot replies with opens the online trial with the photo's schedule
 already in the form, waiting for the worker to confirm it; one tap on the check button gives the result.
+Another link opened in the same tab adds its company and keeps the ones that are on the form already.
 
     uv run --with playwright python tools/check_line_link.py --chrome <chromium path> [--url <deployed site>]
 Without --url it builds the site and serves it locally. With --url it checks a deployed copy and
@@ -35,6 +36,20 @@ PAYSLIP_TEXT = json.dumps({
     "hourly_wage": 183, "gross_pay": 3020, "pay_period_start": "113/10/01", "pay_period_end": "113/10/31",
     "unreadable": [],
 }, ensure_ascii=False)
+DAYS = [f"2026-11-{day:02}" for day in (2, 3, 4, 5, 6, 9, 10, 11, 12, 13)]
+
+
+def schedule(employer: str, wage: int, paid: int, start: str, end: str, rest: int) -> str:
+    return json.dumps({
+        "document_type": "schedule", "worker_name": "陳模擬", "employer_name": employer, "unreadable": [],
+        "shifts": [{"date": day, "start": start, "end": end, "break_minutes": rest} for day in DAYS],
+        "hourly_wage": wage, "gross_pay": paid, "pay_period_start": "2026-11-02", "pay_period_end": "2026-11-15",
+    }, ensure_ascii=False)
+
+
+FACTORY, SHOP, TYPED = "虛構五金工廠", "虛構便利超商", "虛構自助餐"
+FACTORY_TEXT = schedule(FACTORY, 200, 20000, "08:00", "19:00", 60)  # owed 1,333
+SHOP_TEXT = schedule(SHOP, 196, 6500, "20:00", "23:30", 0)  # owed 360
 LOADED = "已帶入你在 LINE 傳的照片內容"  # start of ui.line.loaded in zh-TW
 NO_TIMES = "沒有每天的上班時間"  # part of ui.upload.no_shifts in zh-TW
 NO_SHIFTS = "還沒有任何一筆上班紀錄"  # start of ui.check.no_shifts in zh-TW
@@ -58,6 +73,56 @@ def open_page(browser, width: int):
     page.route("https://script.google.com/**", lambda route: route.fulfill(
         json={"checks": 0, "feedback": 0}, headers={"Access-Control-Allow-Origin": "*"}))
     return page
+
+
+def open_link(page, text: str) -> None:
+    """Open a LINE link in a tab that shows the page already. The address loses the link once it is on the form."""
+    page.evaluate("h => { location.hash = h; }", "#line=" + fragment(text, True))
+    try:
+        page.wait_for_function("name => !location.hash && document.querySelector('#employer_name').value === name",
+                               arg=json.loads(text)["employer_name"], timeout=60000)
+    except Exception:
+        pass
+
+
+def companies(page) -> list:
+    """The name and the number of shifts of every company on the form."""
+    return page.evaluate("allJobs().map(jobRecord).map((job) => [job.employer.name, job.shifts.length])")
+
+
+def links_in_one_tab(browser, base: str, check) -> None:
+    # The worker has typed a company, then opens two links from LINE in the same tab, the first one twice.
+    page = open_page(browser, 1366)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base)
+    page.wait_for_function("typeof meta !== 'undefined' && meta && document.querySelector('#sample').textContent", timeout=60000)
+    page.fill("#employer_name", TYPED)
+    page.fill("#agreed_wage", "196")
+    for text in (FACTORY_TEXT, SHOP_TEXT, FACTORY_TEXT):
+        open_link(page, text)
+    want = [[TYPED, 0], [FACTORY, 10], [SHOP, 10]]
+    check(companies(page) == want, f"links in one tab: the typed company and both links are on the form, once each {companies(page)}")
+    check(page.input_value("#employer_name") == FACTORY, "links in one tab: the company of the last link is shown")
+    page.close()
+
+    page = open_page(browser, 1366)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base + "#line=" + fragment(FACTORY_TEXT, True))
+    try:
+        page.wait_for_function("document.querySelectorAll('#shift-rows tr').length === 10", timeout=60000)
+    except Exception:
+        pass
+    open_link(page, SHOP_TEXT)
+    page.click("#check")
+    try:
+        page.wait_for_function("document.querySelectorAll('#result .owed').length === 2", timeout=60000)
+    except Exception:
+        pass
+    owed = [text.strip() for text in page.locator("#result .owed").all_inner_texts()]
+    check(owed == ["1,333元", "360元"], f"links in one tab: each company has its own amount {owed}")
+    check(errors == [], f"links in one tab: no page errors {errors}")
+    page.close()
 
 
 def run(base: str, chrome: str | None, check) -> None:
@@ -100,7 +165,7 @@ def run(base: str, chrome: str | None, check) -> None:
             page.close()
 
         # A payslip link opened in a tab that already shows a schedule (a desktop browser reuses the tab):
-        # the payslip replaces the schedule, as on a fresh page, and a check with no shifts is refused.
+        # the payslip's company is shown with no shifts, and a check with no shifts is refused.
         page = open_page(browser, 375)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -111,7 +176,9 @@ def run(base: str, chrome: str | None, check) -> None:
             page.wait_for_function("document.querySelector('#agreed_wage').value === '183'", timeout=60000)
         except Exception:
             pass
-        check(page.locator("#shift-rows tr").count() == 0, "second link: the earlier schedule is gone")
+        check(page.locator("#shift-rows tr").count() == 0, "second link: the payslip's company has no shifts")
+        check(companies(page) == [["虛構咖啡", 3], ["虛構便利商店", 0]],
+              f"second link: the earlier schedule stays with its own company {companies(page)}")
         check(page.input_value("#employer_name") == "虛構便利商店", "second link: the payslip's employer is filled in")
         check(page.input_value("#period_start") == "2024-10-01" and page.input_value("#period_end") == "2024-10-31",
               f"second link: the ROC pay period becomes 2024-10 ({page.input_value('#period_start')}..{page.input_value('#period_end')})")
@@ -126,6 +193,8 @@ def run(base: str, chrome: str | None, check) -> None:
         check(page.locator("#result .result-hero").count() == 0, "no shifts: no result is shown")
         check(errors == [], f"second link: no page errors {errors}")
         page.close()
+
+        links_in_one_tab(browser, base, check)
 
         page = open_page(browser, 375)
         errors = []
