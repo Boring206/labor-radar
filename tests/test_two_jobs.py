@@ -5,6 +5,7 @@ the script in Node, takes its photos from /api/draft and sends the records to /a
 import json
 import shutil
 import subprocess
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -450,12 +451,14 @@ def test_a_payslip_that_prints_no_dates_never_replaces_another_in_silence(first,
 
 # ---------- a payslip for dates without a shift ----------
 
-def sent(*drafts, typed=()):
-    """What a check sends for each company after these photos, and which payslips stay out of it."""
+def sent(*drafts, typed=(), later=()):
+    """What a check sends for each company after these photos, what is typed over them and the photos read `later`, and
+    which payslips stay out of it."""
     return js("""
-      given.drafts.reduce((form, draft) => placeDraft(form.jobs, form.current, draft),
-                          { jobs: [recordJob(BLANK_RECORD)], current: 0 }).jobs
-        .map((job) => checkRecord({ ...job, ...given.typed }))""", drafts=drafts, typed=dict(typed))
+      const read = (form, draft) => placeDraft(form.jobs, form.current, draft);
+      const { jobs, current } = given.drafts.reduce(read, { jobs: [recordJob(BLANK_RECORD)], current: 0 });
+      given.later.reduce(read, { jobs: jobs.map((job) => ({ ...job, ...given.typed })), current }).jobs
+        .map((job) => checkRecord(job))""", drafts=drafts, typed=dict(typed), later=later)
 
 
 def paid(dates, gross_pay=9250, **more):
@@ -535,6 +538,43 @@ def test_neither_example_names_a_date_as_unpaid():
     samples = [json.loads((SAMPLES / name).read_text(encoding="utf-8"))
                for name in ("lin_xiaomei.json", "lin_xiaomei_new_year.json")]
     assert js("given.samples.map((record) => checkRecord(recordJob(record)).unpaid)", samples=samples) == [[], []]
+
+
+# ---------- the dates on the form moved by hand ----------
+
+LAST_YEAR = {"pay_period_start": "2025-10-01", "pay_period_end": "2025-10-31"}
+
+
+def dates_typed(dates):
+    return {"period_start": dates["pay_period_start"], "period_end": dates["pay_period_end"]}
+
+
+@pytest.mark.parametrize("pay, shortfall", [("8000", 1800), ("8001", 1799)])
+def test_a_payslip_read_with_the_wrong_year_counts_once_the_dates_are_right(pay, shortfall):
+    [job] = sent(tea(), paid(LAST_YEAR, 8000), typed=dates_typed(OCTOBER) | {"gross_pay": pay})
+    # 50 hours at 196, less what the payslip says.
+    assert (job["left"], job["unpaid"], short(job["record"])) == ([], [], shortfall)
+
+
+def test_a_payslip_with_its_dates_put_right_still_counts_beside_the_next_month():
+    [job] = sent(tea(), paid(LAST_YEAR, 8000), typed=dates_typed(OCTOBER),
+                 later=[tea(days=NOVEMBER_DAYS), paid(NOVEMBER)])
+    assert (job["left"], job["unpaid"], received(job["record"])) == ([], [], 17250)
+    assert short(job["record"]) == 1800 + 50 * (196 - 185)
+
+
+def test_the_example_moved_to_later_weeks_keeps_its_payslip(sample):
+    later = lambda day: str(date.fromisoformat(day) + timedelta(weeks=4))
+    moved = sample | {"period": {edge: later(day) for edge, day in sample["period"].items()},
+                      "shifts": [shift | {"date": later(shift["date"])} for shift in sample["shifts"]]}
+    job = js("checkRecord(recordJob(given.moved))", moved=moved)
+    assert (job["left"], job["unpaid"], short(job["record"])) == ([], [], 484)
+
+
+def test_a_month_that_the_worker_takes_off_the_form_does_not_pay_for_the_other():
+    [job] = sent(tea(), paid(OCTOBER), paid(NOVEMBER), typed=dates_typed(OCTOBER))
+    assert [slip["period"]["start"] for slip in job["left"]] == ["2026-11-01"]
+    assert (received(job["record"]), short(job["record"])) == (9250, 50 * (196 - 185))
 
 
 # ---------- the page ----------

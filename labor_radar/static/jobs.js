@@ -111,9 +111,16 @@ const sameCompany = (a, b) => alike(a.employer_name, b.employer_name) && !unlike
 const draftDates = (draft) => [draft.pay_period_start, draft.pay_period_end, ...draft.shifts.map((s) => s.date)]
   .filter(Boolean);
 
-// A figure that the worker typed over the payslips is for the dates on the form.
-const slipsOf = (job) =>
-  (job.slips.length && paidIn(job.slips) === Number(job.gross_pay) ? job.slips : jobRecord(job).payslips);
+// Whether the pay on the form is still that of the payslips, for the dates that they print. A figure typed over theirs is
+// for the dates on the form. So is theirs once the worker has moved those dates off every payslip: the year was misread,
+// for example.
+function fromSlips(job) {
+  const { period } = jobRecord(job);
+  const printed = job.slips.map((slip) => slip.period).filter(dated);
+  const moved = printed.length > 0 && printed.every((dates) => apart(dates, period));
+  return job.slips.length > 0 && paidIn(job.slips) === Number(job.gross_pay) && !moved;
+}
+const slipsOf = (job) => (fromSlips(job) ? job.slips : jobRecord(job).payslips);
 const payPeriod = (draft) => ({ start: draft.pay_period_start, end: draft.pay_period_end });
 // Where a date is missing nobody can tell.
 const dated = (period) => Boolean(period?.start && period.end);
@@ -139,8 +146,7 @@ function unpaidDates(shifts, slips) {
 // taken to be the agreed wage.
 function checkRecord(job) {
   const record = jobRecord(job);
-  const summed = job.slips.length > 0 && paidIn(job.slips) === Number(job.gross_pay);
-  if (job.pay_basis !== "hourly" || !summed) return { record, left: [], unpaid: [] };
+  if (job.pay_basis !== "hourly" || !fromSlips(job)) return { record, left: [], unpaid: [] };
   const worked = (slip) => !dated(slip.period) || record.shifts.some(({ date }) => covers(slip, date));
   const counted = job.slips.filter(worked);
   record.payslips = counted.length ? [{ ...record.payslips[0], gross_pay: paidIn(counted) }] : [];
