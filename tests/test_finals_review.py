@@ -4,6 +4,7 @@ a worker would have been told wrongly."""
 import json
 import re
 
+import pytest
 from conftest import agent_case, found, make, run
 
 from labor_radar import paperwork, report
@@ -73,6 +74,28 @@ def test_pay_below_the_agreed_wage_is_named_in_the_report_and_in_the_draft():
     draft = view["mediation_draft"]
     story = draft[draft.index("四、勞資爭議發生經過"):draft.index("五、請求調解事項")]
     assert "第 22 條第 2 項" in story and "784" in story and "＿" not in story
+
+
+@pytest.mark.parametrize(("lang", "dormitory", "meals", "before_deductions"), [
+    ("zh-TW", "宿舍費", "伙食費", "扣之前"),
+    ("vi", "ký túc xá", "tiền ăn", "trước khi trừ"),
+    ("id", "asrama", "makan", "sebelum dipotong"),
+    ("th", "ค่าหอพัก", "ค่าอาหาร", "ก่อนหัก"),
+], ids=["zh-TW", "vi", "id", "th"])
+def test_take_home_pay_typed_as_gross_pay_is_pointed_out(lang, dormitory, meals, before_deductions):
+    # 薪資單應發 800 元，扣完勞健保和宿舍費匯進戶頭 650 元
+    note = report.render(run(make([(MONDAY, "08:00", "12:00")], *WEEK, payslip=650)), lang)["claim"]["agreed_unpaid"]
+    assert dormitory in note and before_deductions in note
+    label, hint = CATALOGS[lang]["ui.paid_total"], CATALOGS[lang]["ui.paid_hint"]
+    assert dormitory in label and meals in label and dormitory in hint and meals in hint
+
+
+def test_a_blank_gross_pay_counts_as_the_agreed_wage_as_the_field_says():
+    blank, full, take_home = (
+        report.render(run(make([(MONDAY, "08:00", "18:00")], *WEEK, payslip=pay)))["claim"]
+        for pay in (None, 2000, 1650))
+    assert blank["paid"] == full["paid"] and blank["shortfall"] == full["shortfall"]
+    assert int(take_home["shortfall"]) == int(blank["shortfall"]) + 350
 
 
 def test_pay_that_reaches_the_agreed_wage_says_nothing_about_it(sample):
