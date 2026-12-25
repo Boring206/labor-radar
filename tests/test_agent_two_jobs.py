@@ -275,6 +275,18 @@ def test_data_without_a_name_is_left_out_while_the_worker_has_not_answered(break
     assert result["ask_worker"] and facts_state(case) == facts_state(first)
 
 
+def test_the_model_can_say_that_the_facts_are_from_another_job(nameless):
+    case, result = say(nameless, "那邊時薪 230", WAGE, another_job=True)
+    assert "stored" not in result and get_path(case.draft, "employment.agreed_wage") == 200
+    case, _ = say(case, "是同一家", WAGE, quoted="那邊時薪 230", another_job=True)
+    assert get_path(case.draft, "employment.agreed_wage") == 230
+
+
+def test_the_first_job_is_stored_even_when_the_model_calls_it_another_job():
+    case, _ = say(Case(), FIRST, FIRST_FACTS, another_job=True)
+    assert len(case.draft["shifts"]) == 5
+
+
 # ---------- a worker with one job ----------
 
 @pytest.mark.parametrize("first", ["breakfast", "named", "nameless"])

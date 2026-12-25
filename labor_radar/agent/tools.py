@@ -436,7 +436,7 @@ def set_facts(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
         return _error(case, "this call gives two employers or two wages, and one conversation checks one job. Nothing "
                             "was stored. If they are two jobs, send only the first job's facts, and tell the worker that "
                             "the other job was not stored. If it is one job, send one name and the wage paid now")
-    another = _another_job(case)
+    another = _another_job(case) or args.get("another_job") in (True, "true")
     name = _employer_meant(case, facts, ctx, another)
     unsettled = _answer_problem(case, name, args, ctx)
     left_out = case.history[-1].left_out if case.history else None
@@ -766,7 +766,10 @@ TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
              "path": {"type": "STRING", "enum": _PATHS},
              "value": {"description": "a string, number, boolean or list, as the path requires"},
              "quote": {"type": "STRING", "description": "the worker's own words, copied exactly"},
-         }, ("path", "value", "quote"))}, **_SAME_EMPLOYER}, ("facts",)), set_facts),
+         }, ("path", "value", "quote"))},
+        "another_job": {"type": "BOOLEAN", "description": "true when the worker says these facts are from another job, "
+                        "such as 另一份工作. Not for a raise, a corrected wage or another shift of the same job"},
+        **_SAME_EMPLOYER}, ("facts",)), set_facts),
     Tool("next_questions",
          "List what is still missing and the questions whose answer would change the result. The page "
          "shows the first one with its options as buttons.", _object({}), next_questions),
