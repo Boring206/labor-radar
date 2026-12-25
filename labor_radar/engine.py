@@ -165,14 +165,18 @@ def _cycle_findings(assessment: Assessment) -> tuple[Finding, ...]:
 def assess(record: WorkRecord) -> Assessment:
     """A worker who does not know the 7-day cycle start gets the weekday that owes least,
     like the shortest-day rule for 休息日: the amount holds whichever day the cycle starts.
-    When another start would find 休息日 or 例假 work that this one does not, a note says so."""
+    When another start would find 休息日 or 例假 work that this one does not, a note says so, with the
+    largest shortfall of the seven."""
     if record.employment.week_starts_on is not None:
         return _assess(record, None)
     options = [_assess(record, start) for start in range(7)]
     chosen = min(options, key=_owed)
     if _cycle_findings(chosen) or not any(_cycle_findings(o) for o in options):
         return chosen
-    note = Finding(CYCLE_RULE, Verdict.NOTE, "week_start_varies", params=cycle_params(chosen.ledger))
+    most = max(o.claim.shortfall or Fraction(0) for o in options)
+    owes_more = most > (chosen.claim.shortfall or 0)
+    note = Finding(CYCLE_RULE, Verdict.NOTE, "week_start_varies_owed" if owes_more else "week_start_varies",
+                   params=cycle_params(chosen.ledger) | {"most": fmt.money(most)})
     results = tuple(replace(r, findings=(*r.findings, note)) if r.rule.id == CYCLE_RULE else r
                     for r in chosen.results)
     return replace(chosen, results=results)

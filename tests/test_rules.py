@@ -673,7 +673,28 @@ def test_unknown_cycle_start_that_finds_no_rest_day_work_somewhere_says_so():
     unknown = run(make(shifts, "2026-10-12", "2026-10-24", week_starts_on="unknown"))
     assert len(found(known, "rest_day_pay", Verdict.VIOLATION)) == 1
     assert found(unknown, "rest_day_pay", Verdict.VIOLATION) == []
-    assert [f.variant for f in found(unknown, "rest_day_pay", Verdict.NOTE)] == ["week_start_varies"]
+    assert [f.variant for f in found(unknown, "rest_day_pay", Verdict.NOTE)] == ["week_start_varies_owed"]
+
+
+@pytest.mark.parametrize("lang", ["zh-TW", "vi", "id", "th"])
+@pytest.mark.parametrize("payslip, owed, most", [(None, "0", "392"), (4704, "0", "392"), (4604, "100", "492"),
+                                                 (6000, "0", None)])
+def test_unknown_cycle_start_says_how_much_another_start_would_find(lang, payslip, owed, most):
+    from labor_radar import fmt, report
+    from labor_radar.model import WEEKDAYS
+
+    def record(week_starts_on):
+        shifts = [(f"2026-10-{d}", "09:00", "13:00") for d in range(12, 18)]
+        return run(make(shifts, "2026-10-12", "2026-10-24", wage=196, payslip=payslip, week_starts_on=week_starts_on))
+
+    assert fmt.money(max(record(day).claim.shortfall for day in WEEKDAYS)) == (most or "0")
+    view = report.render(record("unknown"), lang)
+    [note] = [n["explanation"] for n in view["notes"] if n["rule_id"] == "rest_day_pay"]
+    headline = view["claim"]["settled_message"]
+    assert view["claim"]["shortfall"] == owed
+    assert ("392" in note, "492" in note) == (most == "392", most == "492")
+    assert (headline is None) == (owed != "0")
+    assert ("392" in (headline or "")) == (most == "392")
 
 
 def test_unknown_cycle_start_owes_the_least_of_the_seven_starts():

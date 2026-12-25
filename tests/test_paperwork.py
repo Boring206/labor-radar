@@ -63,7 +63,8 @@ RECORDS = [
 ]
 NEVER_ON_THE_FORM = {
     ("minimum_wage", "pending"), ("regular_hours", "over_8"),
-    ("rest_day_pay", "week_start_varies"), ("rest_day_pay", "partial_week"),  # notes, which the form leaves out
+    ("rest_day_pay", "week_start_varies"), ("rest_day_pay", "week_start_varies_owed"),  # notes, which the
+    ("rest_day_pay", "partial_week"),  # form leaves out
     ("rest_break", "outside_effective"),  # in force since 1984; no record may start before 2000
 }
 
