@@ -26,6 +26,7 @@
   "ui.check.shift_same": "Shift ke-{row} ({date}): jam masuk dan jam pulang sama. Periksa lagi.",
   "ui.check.shift_outside": "Shift ke-{row} ({date}) berada di luar periode catatan.",
   "ui.check.shift_overlap": "Shift ke-{row} ({date}) bertumpuk dengan shift ke-{other}.",
+  "ui.check.payslip_dates": "Tanggal di slip gaji tidak sama dengan periode yang diperiksa, jadi jumlahnya belum diisi. Isi sendiri jumlah gaji kotor di slip gaji untuk periode ini; kosongkan jika tidak ada.",
   "ui.check.changed": "Data berubah saat pemeriksaan berlangsung. Tekan tombol periksa sekali lagi.",
   "ui.check.not_loaded": "Program pemeriksaan belum selesai diunduh, mungkin karena jaringan terputus. Data yang Anda isi masih ada. Tekan tombol periksa sekali lagi untuk mengunduh ulang; jika tetap gagal, muat ulang halaman.",
   "ui.check.failed": "Pemeriksaan gagal, mungkin karena jaringan tidak stabil. Data yang Anda isi masih ada. Tekan tombol periksa sekali lagi; jika tetap gagal, muat ulang halaman.",

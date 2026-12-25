@@ -774,7 +774,13 @@ async function init() {
   $("extract").addEventListener("click", runExtract);
   watchSteps();
   window.initAgent?.();
-  $("json").addEventListener("change", () => { const r = safeJson($("json").value); if (r) fillForm(r); });
+  $("json").addEventListener("change", () => {
+    const record = safeJson($("json").value);
+    if (!record) return;
+    const other = otherDates(record);
+    fillForm(other ? { ...record, payslips: [] } : record);
+    showErrors(other ? [{ input: $("gross_pay"), text: tr("ui.check.payslip_dates") }] : []);
+  });
   const preset = new Map([["new-year", meta.sample_new_year], ["default", meta.sample]])
     .get(new URLSearchParams(location.search).get("sample"));
   if (preset) {

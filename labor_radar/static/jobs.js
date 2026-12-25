@@ -63,6 +63,20 @@ function jobRecord(job) {
   return record;
 }
 
+// Whether the payslips are for other dates than the record, such as one week out of two. The form has one figure for all
+// of its dates, and the engine refuses such a record.
+function otherDates(record) {
+  const parts = (record.payslips ?? []).map((slip) => slip.period);
+  if (!parts.length || ![record.period, ...parts].every(dated)) return false;
+  const day = (text) => Date.parse(text) / 86400000;
+  let next = day(record.period.start);
+  for (const part of parts.sort((a, b) => day(a.start) - day(b.start))) {
+    if (day(part.start) !== next) return true;
+    next = day(part.end) + 1;
+  }
+  return next !== day(record.period.end) + 1;
+}
+
 // Another company of the same worker, in the same place and over the same dates.
 function nextJob(job) {
   const { worker, city, period } = jobRecord(job);

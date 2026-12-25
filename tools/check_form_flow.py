@@ -100,6 +100,7 @@ def one_company(browser, url, expect) -> None:
         check("#result .owed")
         change()
         expect(f"{what}: the amount from before goes", page.locator("#result").is_hidden())
+    page.locator("#json").blur()  # else the box says it changed later on, in the middle of the next check
     page.evaluate("document.querySelector('#json').closest('details').open = false")
     sample()
     check("#result .owed")
@@ -119,6 +120,13 @@ def one_company(browser, url, expect) -> None:
     page.locator("#agreed_wage").fill("300")
     expect("the JSON follows a change in the form", page.evaluate("JSON.parse($('json').value).employment.agreed_wage") == 300)
     expect("and the check uses it", page.evaluate("readForm().employment.agreed_wage") == 300 and not page.evaluate("jsonEdited"))
+    for last, amount in (("2026-10-11", ""), ("2026-10-31", ""), ("2026-10-18", "4000")):
+        slip = {"gross_pay": 4000, "period": {"start": "2026-10-05", "end": last}}
+        page.fill("#json", page.evaluate("(slip) => JSON.stringify({ ...meta.sample, payslips: [slip] })", slip))
+        page.locator("#json").press("Tab")
+        said = "薪資單的日期" in "".join(errors())
+        expect(f"JSON with a payslip up to {last}: the amount is {amount or 'left out, and the page says so'}",
+               page.input_value("#gross_pay") == amount and said == (not amount), (page.input_value("#gross_pay"), errors()))
     page.evaluate("document.querySelector('#json').closest('details').open = false")
 
     sample()

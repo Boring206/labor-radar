@@ -26,6 +26,7 @@
   "ui.check.shift_same": "Ca số {row} ({date}): giờ vào và giờ ra giống nhau. Vui lòng kiểm tra lại.",
   "ui.check.shift_outside": "Ca số {row} ({date}) nằm ngoài thời gian ghi chép.",
   "ui.check.shift_overlap": "Ca số {row} ({date}) trùng giờ với ca số {other}.",
+  "ui.check.payslip_dates": "Ngày trên phiếu lương không khớp với khoảng thời gian kiểm tra, nên số tiền chưa được điền. Hãy tự điền tổng lương phải trả trên phiếu lương trong thời gian này; nếu không có thì để trống.",
   "ui.check.changed": "Dữ liệu đã thay đổi trong lúc kiểm tra. Hãy bấm kiểm tra lại.",
   "ui.check.not_loaded": "Chương trình kiểm tra chưa tải xong, có thể do mất mạng. Dữ liệu bạn điền vẫn còn. Hãy bấm kiểm tra lại để tải lại; nếu vẫn không được, hãy tải lại trang.",
   "ui.check.failed": "Kiểm tra không thành công, có thể do mạng không ổn định. Dữ liệu bạn điền vẫn còn. Hãy bấm kiểm tra lại; nếu vẫn không được, hãy tải lại trang.",
