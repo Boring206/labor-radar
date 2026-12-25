@@ -262,7 +262,14 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   const read = draft.shifts.map(shiftAsTyped);
   const lists = (rows, shift) => rows.some((row) => shiftKey(row) === shiftKey(shift));
   const addsShifts = read.some((shift) => !lists(here.rows, shift));
-  const exact = find((job) => sameCompany(job, draft) && plain(job.employer_name) === plain(draft.employer_name));
+  // A company has one wage: with this photo added, the shifts already listed would be paid at the wage on the photo.
+  const otherWage = (job) => replaced(job, addDraft(job, draft), draft).some(({ box }) => box !== "gross_pay");
+  // Other hours on a day that is listed already. A photo that repeats a shift is of the same schedule.
+  const otherHours = (job) => !read.some((shift) => lists(job.rows, shift))
+    && jobRecord(job).shifts.some(({ date }) => read.some((shift) => shift.date === date));
+  const named = (job) => sameCompany(job, draft) && plain(job.employer_name) === plain(draft.employer_name);
+  // Of several companies with this name, the one whose wage and hours fit the photo comes first.
+  const exact = find((job) => named(job) && !otherWage(job) && !otherHours(job)) ?? find(named);
   // A photo that does not name the company is known by its shifts when they are all at another company already.
   const repeated = (job) => !plain(draft.employer_name) && addsShifts && read.every((shift) => lists(job.rows, shift));
   const match = exact ?? find((job) => sameCompany(job, draft) || repeated(job));
@@ -272,11 +279,6 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
 
   const untouched = (sample) => JSON.stringify(jobRecord(here)) === JSON.stringify(jobRecord(recordJob(sample, here)));
   const isNews = plain(draft.employer_name) || addsShifts;
-  // A company has one wage: with this photo added, the shifts already listed would be paid at the wage on the photo.
-  const otherWage = (job) => replaced(job, addDraft(job, draft), draft).some(({ box }) => box !== "gross_pay");
-  // Other hours on a day that is listed already. A photo that repeats a shift is of the same schedule.
-  const otherHours = (job) => !read.some((shift) => lists(job.rows, shift))
-    && jobRecord(job).shifts.some(({ date }) => read.some((shift) => shift.date === date));
   const firstRule = () => {
     if (match !== undefined) {
       // The company shown was opened for something: a photo that does not fit its namesake is for this one.
@@ -304,7 +306,7 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   // What was carried over from another company yields to what the photo says, unless this company has used it already.
   if (!joins && unlike(into.worker_name, draft.worker_name)) into = { ...into, worker_name: "" };
   const unused = into.gross_pay === "" && !jobRecord(into).shifts.length;
-  const carried = jobs.some((job, n) => n !== at && job.period_start === into.period_start
+  const carried = into.guessed || jobs.some((job, n) => n !== at && job.period_start === into.period_start
     && job.period_end === into.period_end);
   if (unused && carried && draftDates(draft).length) into = { ...into, period_start: "", period_end: "" };
   // Once the worker says that it is one company, the hours on the photo take the place of the ones that they overlap.

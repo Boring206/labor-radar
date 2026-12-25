@@ -716,6 +716,20 @@ def test_a_month_that_the_worker_takes_off_the_form_does_not_pay_for_the_other()
     assert (received(job["record"]), short(job["record"])) == (9250, 50 * (196 - 185))
 
 
+def test_a_photo_goes_to_the_namesake_that_it_fits_whichever_one_is_shown():
+    branch = tea(start="07:00", end="12:00", hourly_wage=190)
+    by_wage = place(branch, read(tea()), choice="new")["form"]
+    after = place(paid(OCTOBER), by_wage, current=1)
+    assert (after["rule"], after["current"]) == ("same", 0)
+    assert [short(record) for record in after["form"]] == [550, 300]
+    # One wage at both: the hours tell them apart.
+    by_hours = place(tea(start="07:00", end="12:00"), read(tea()), choice="new")["form"]
+    after = place(tea(gross_pay=9250), by_hours, current=1)
+    assert (after["current"], shifts(after["form"])) == (0, [10, 10])
+    # A photo that fits neither stays with the one that is shown.
+    assert place(paid(OCTOBER, hourly_wage=200), by_wage, current=1)["current"] == 1
+
+
 # ---------- the dates a company added by hand starts with ----------
 
 def test_the_dates_carried_over_give_way_to_shifts_on_other_dates(sample):
@@ -733,6 +747,20 @@ def test_the_dates_of_a_photo_are_not_a_guess(sample):
     assert js("""[given.dated, given.undated].map((draft) =>
         addDraft(nextJob(recordJob(given.sample)), draft).guessed)""",
               sample=sample, dated=breakfast(), undated=breakfast(days=[])) == [False, True]
+
+
+def test_the_dates_carried_over_give_way_to_a_photo_after_the_first_company_got_other_dates():
+    [shop] = read(tea(days=NOVEMBER_DAYS))
+    month = breakfast(hourly_wage=None, monthly_wage=30000, gross_pay=28000, days=DECEMBER_DAYS, **DECEMBER)
+    second = lambda **typed: js("""
+      const shop = recordJob(given.shop), added = { ...nextJob(shop), ...given.typed };
+      const first = { ...shop, period_start: "2026-11-01", period_end: "2026-11-14" };
+      placeDraft([first, added], 0, given.month).jobs.map(jobRecord)[1]""", shop=shop, month=month, typed=typed)
+    assert second()["period"] == {"start": "2026-12-01", "end": "2026-12-31"}
+    assert short(second()) == 2000
+    # The dates that the worker typed stay in the record.
+    typed = second(period_start="2026-11-20", period_end="2026-12-31", guessed=False)
+    assert typed["period"] == {"start": "2026-11-20", "end": "2026-12-31"}
 
 
 # ---------- the example button ----------
