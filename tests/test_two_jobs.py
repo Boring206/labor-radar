@@ -322,10 +322,10 @@ def test_a_further_payslip_is_named_with_its_own_figure_and_the_sum():
     assert after["changes"] == [{"box": "gross_pay", "from": "10000", "to": "19500", "read": "9500"}]
 
 
-def test_a_total_typed_by_hand_is_for_the_dates_on_the_form():
+def test_a_total_takes_a_later_month_on_top_but_not_a_month_that_it_covers():
     period = {"start": "2026-10-01", "end": "2026-11-30"}
-    typed = read(tea())[0] | {"period": period,
-                              "payslips": [{"period": period, "gross_pay": 19000, "self_reported": True}]}
+    typed = read(tea(wage=200))[0] | {"period": period,
+                                      "payslips": [{"period": period, "gross_pay": 19000, "self_reported": True}]}
     later = place(payslip(DECEMBER), [typed])["form"][0]
     assert received(later) == 29000 and later["payslips"][0]["self_reported"] is True
     # November may be in that total already, so the photo's figure is used and both are named.
@@ -333,13 +333,15 @@ def test_a_total_typed_by_hand_is_for_the_dates_on_the_form():
     assert within["changes"] == [{"box": "gross_pay", "from": "19000", "to": "10000"}]
 
 
-def test_a_total_typed_over_the_payslips_replaces_them_all():
-    after = js("""
+@pytest.mark.parametrize(("typed", "total"), [("19000", 29000), ("", 10000)])
+def test_what_is_typed_over_the_payslips_replaces_them_all(typed, total):
+    [record] = js("""
       const read = (jobs, draft) => placeDraft(jobs, 0, draft).jobs;
       const [job] = given.photos.reduce(read, [recordJob(BLANK_RECORD)]);
-      read([{ ...job, gross_pay: "19000" }], given.next).map(jobRecord)""",
-               photos=[payslip(OCTOBER), payslip(NOVEMBER)], next=payslip(DECEMBER))
-    assert received(after[0]) == 29000
+      given.later.reduce(read, [{ ...job, gross_pay: given.typed }]).map(jobRecord)""",
+                  photos=[payslip(OCTOBER), payslip(NOVEMBER)], typed=typed,
+                  later=[tea(wage=200, days=["2026-12-01"]), payslip(DECEMBER)])
+    assert received(record) == total
 
 
 # ---------- the page ----------

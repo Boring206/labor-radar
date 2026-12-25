@@ -122,7 +122,7 @@ let current = 0;
 let jsonEdited = false;  // whether the JSON was changed after the form was
 
 function readJob() {
-  const job = { json: $("json").value, jsonEdited };
+  const job = { json: $("json").value, jsonEdited, slips: jobs[current].slips };
   for (const box of [...TEXT_BOXES, ...FIELDS]) job[box] = $(box).value;
   for (const box of CHECK_BOXES) job[box] = $(box).checked;
   job.rows = [...$("shift-rows").querySelectorAll("tr")].map((row) => Object.fromEntries(
@@ -604,8 +604,8 @@ function renderPlaced() {
   const { draft, rule, near, changes, settled } = placed;
   const [says, answer] = PLACED[rule] ?? [];
   const value = (box, text) => (box === "pay_basis" ? tr(`ui.pay_basis.${text}`) : text);
-  const lines = changes.map(({ box, from, to }) =>
-    tr("ui.jobs.changed", { label: tr(PLACED_LABELS[box]), old: value(box, from), new: value(box, to) }));
+  const lines = changes.map(({ box, from, to, read }) => tr(read ? "ui.jobs.added_up" : "ui.jobs.changed",
+    { label: tr(PLACED_LABELS[box]), old: value(box, from), new: value(box, to), read }));
   if (says && (rule !== "same" || jobs.length > 1)) {
     lines.unshift(tr(`ui.jobs.${says}`, { company: aboutJob(near) || employerName(near) || jobLabel(near) }));
   }

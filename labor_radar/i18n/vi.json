@@ -96,6 +96,7 @@
   "ui.jobs.same": "Là cùng một công ty",
   "ui.jobs.sample_replaced": "Ví dụ đã được thay bằng nội dung trong ảnh của bạn.",
   "ui.jobs.changed": "\"{label}\" trước đó là {old}, trong ảnh này là {new}. Hiện đang tính theo {new}, vui lòng kiểm tra lại số nào đúng.",
+  "ui.jobs.added_up": "\"{label}\" trước đó là {old}, trong ảnh này là {read}. Các phiếu lương của những thời gian khác nhau được cộng lại. Hiện đang tính theo {new}, vui lòng kiểm tra lại có đúng không.",
   "ui.shift.hint": "Nếu giờ tan ca sớm hơn giờ vào ca, nghĩa là ca làm qua nửa đêm và tính sang ngày hôm sau.",
   "ui.paid_total": "Tổng lương phải trả ghi trên phiếu lương trong thời gian này (trước khi trừ bảo hiểm lao động và bảo hiểm y tế)",
   "ui.paid_hint": "Nếu không có phiếu lương thì để trống. Chúng tôi sẽ giả định chủ chỉ trả đúng theo lương đã thỏa thuận.",

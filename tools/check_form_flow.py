@@ -93,6 +93,11 @@ def one_company(browser, url, expect) -> None:
 
     page.evaluate("fillForm({...meta.sample, payslips: [{gross_pay: 1000, period: {}}, {gross_pay: 234, period: {}}]})")
     expect("two payslips go into the form as their sum", page.evaluate("readForm().payslips[0].gross_pay") == 1234)
+    for start, end in (("2026-10-01", "2026-10-31"), ("2026-11-01", "2026-11-30")):
+        page.evaluate("applyDraft", {"shifts": [], "gross_pay": 10000, "pay_period_start": start, "pay_period_end": end})
+    says = page.evaluate("""tr("ui.jobs.added_up", { label: tr("ui.paid_total"), old: 10000, read: 10000, new: 20000 })""")
+    expect("and so do two photos of them, and the page says so", page.input_value("#gross_pay") == "20000"
+           and says in page.locator("#upload-placed").inner_text(), page.locator("#upload-placed").inner_text())
 
     draft = {"shifts": [{"date": "2026-10-05", "start": "09:00:00", "end": "18:00:00", "break_minutes": None}],
              "unreadable": ["右下角看不清楚", "讀不出這筆班次"], "year_adjusted": False,

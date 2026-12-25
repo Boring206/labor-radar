@@ -16,21 +16,22 @@ const safeJson = (text) => { try { return JSON.parse(text); } catch { return nul
 const shiftAsTyped = ({ date, start, end, break_minutes }) => ({ date: String(date ?? ""),
   start: String(start ?? "").slice(0, 5), end: String(end ?? "").slice(0, 5), break_minutes: String(break_minutes ?? 0) });
 const shiftKey = (shift) => `${shift.date} ${shift.start} ${shift.end}`;
+const paidIn = (slips) => slips.reduce((sum, slip) => sum + Number(slip.gross_pay), 0);
 
 // `job` answers what the record leaves out.
 function recordJob(record, job = {}) {
   const employment = record.employment ?? {};
   const name = (who) => (who?.name === "—" ? "" : who?.name);
-  // The form has one box for what the payslips say, so several payslips go in as their sum.
+  // The form has one box for what the payslips say, so several payslips go in as their sum. `slips` keeps their dates.
   const slips = record.payslips ?? [];
   const text = {
     worker_name: name(record.worker), employer_name: name(record.employer), city: record.city,
     period_start: record.period?.start, period_end: record.period?.end,
     agreed_wage: employment.agreed_wage, agreed_monthly_hours: employment.agreed_monthly_hours,
-    gross_pay: slips.length ? slips.reduce((sum, slip) => sum + Number(slip.gross_pay), 0) : "",
+    gross_pay: slips.length ? paidIn(slips) : "",
   };
   const next = {
-    domestic_worker: !!employment.domestic_worker, self_reported: slips.some((slip) => !!slip.self_reported),
+    domestic_worker: !!employment.domestic_worker, self_reported: slips.some((slip) => !!slip.self_reported), slips,
     rows: (record.shifts ?? []).map(shiftAsTyped), json: JSON.stringify(record, null, 2), jsonEdited: false,
   };
   for (const box of TEXT_BOXES) next[box] = String(text[box] ?? "");
@@ -90,6 +91,12 @@ const sameCompany = (a, b) => alike(a.employer_name, b.employer_name) && !unlike
 const draftDates = (draft) => [draft.pay_period_start, draft.pay_period_end, ...draft.shifts.map((s) => s.date)]
   .filter(Boolean);
 
+// A figure that the worker typed over the payslips is for the dates on the form.
+const slipsOf = (job) =>
+  (job.slips.length && paidIn(job.slips) === Number(job.gross_pay) ? job.slips : jobRecord(job).payslips);
+// Where a date is missing nobody can tell.
+const apart = (a, b) => a?.start && a.end && b.start && b.end && (a.end < b.start || b.end < a.start);
+
 function addDraft(job, draft) {
   const next = { ...job, rows: job.rows.filter((row) => row.date || row.start || row.end) };
   // The same photo read twice must not list its shifts twice.
@@ -101,7 +108,15 @@ function addDraft(job, draft) {
     next.pay_basis = draft.hourly_wage ? "hourly" : "monthly";
     next.agreed_wage = String(draft.hourly_wage || draft.monthly_wage);
   }
-  if (draft.gross_pay != null) Object.assign(next, { gross_pay: String(draft.gross_pay), self_reported: false });
+  next.slips = slipsOf(job);
+  if (draft.gross_pay != null) {
+    // The payslip of another month comes on top. One for the same days takes the place of the one before.
+    const period = { start: draft.pay_period_start, end: draft.pay_period_end };
+    const others = next.slips.filter((slip) => apart(slip.period, period));
+    next.slips = [{ period, gross_pay: draft.gross_pay }, ...others];
+    next.gross_pay = String(paidIn(next.slips));
+    next.self_reported = others.length > 0 && job.self_reported;
+  }
   // The period widens to hold every shift and pay period so far: a second photo may be the second half.
   const dates = [next.period_start, next.period_end, ...draftDates(draft),
     ...next.rows.filter((row) => row.start && row.end).map((row) => row.date)].filter(Boolean).sort();
@@ -110,12 +125,14 @@ function addDraft(job, draft) {
   return { ...next, json: JSON.stringify(jobRecord(next), null, 2), jsonEdited: false };
 }
 
-// The figures that a further photo of one company replaced. Only the worker knows which one is right.
+// The figures that a further photo of one company changed. Only the worker knows which one is right. `read` is the
+// figure on the photo where the box now holds the sum of several payslips.
 function replaced(before, after) {
   const boxes = [...(Number(before.agreed_wage) ? ["pay_basis", "agreed_wage"] : []),
     ...(before.gross_pay === "" ? [] : ["gross_pay"])];
   return boxes.filter((box) => before[box] !== after[box] && Number(before[box]) !== Number(after[box]))
-    .map((box) => ({ box, from: before[box], to: after[box] }));
+    .map((box) => ({ box, from: before[box], to: after[box],
+      ...(box === "gross_pay" && after.slips.length > 1 && { read: String(after.slips[0].gross_pay) }) }));
 }
 
 // `rule` says why the photo went where it did, and `choice` is the worker's own answer to that: "here" or "new".
