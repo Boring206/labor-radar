@@ -175,15 +175,17 @@ function replaced(before, after, draft) {
   return [...changes, change("gross_pay", after.slips.length > 1 && { read: String(draft.gross_pay) })];
 }
 
-// `rule` says why the photo went where it did, and `choice` is the worker's own answer to that: "here" or "new".
-// `near` is the company that the photo was compared with. The jobs passed in are left as they were.
+// `rule` says why the photo went where it did, and `choice` is the worker's own answer to that: "here", "new", or the
+// place in the list of the company that it belongs to. `near` is the company that the photo was compared with. The jobs
+// passed in are left as they were.
 function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   const here = jobs[current];
   const find = (test) => [current, ...jobs.keys()].find((n) => test(jobs[n]));
   const exact = find((job) => sameCompany(job, draft) && plain(job.employer_name) === plain(draft.employer_name));
   const match = exact ?? find((job) => sameCompany(job, draft));
   const namesake = find((job) => alike(job.employer_name, draft.employer_name));
-  const near = match ?? (plain(here.employer_name) ? namesake ?? current : current);
+  const told = Number.isInteger(choice) ? choice : undefined;
+  const near = told ?? match ?? (plain(here.employer_name) ? namesake ?? current : current);
 
   const untouched = (sample) => JSON.stringify(jobRecord(here)) === JSON.stringify(jobRecord(recordJob(sample, here)));
   const read = draft.shifts.map(shiftAsTyped);
@@ -208,7 +210,7 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
     if (addsShifts && jobRecord(here).shifts.length && otherWage(here)) return "wage";
     return otherHours(here) ? "day" : "here";
   };
-  const rule = choice ?? firstRule();
+  const rule = told === undefined ? choice ?? firstRule() : "here";
 
   const joins = ["same", "alike", "here"].includes(rule);
   let at = joins ? near : current;

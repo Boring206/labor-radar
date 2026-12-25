@@ -102,6 +102,8 @@
   "ui.jobs.changed": "\"{label}\" sebelumnya {old}, di foto ini {new}. Sekarang dihitung dengan {new}. Periksa mana yang benar.",
   "ui.jobs.added_up": "\"{label}\" sebelumnya {old}, di foto ini {read}. Slip gaji untuk periode yang berbeda dijumlahkan. Sekarang dihitung dengan {new}. Periksa apakah sudah benar.",
   "ui.jobs.undated": "\"{label}\" sebelumnya {old}, di foto ini {new}. Tanggal di slip gaji tidak lengkap, jadi tidak diketahui apakah bulannya sama. Sekarang dihitung dengan {new}. Jika bulannya berbeda, jumlahkan dulu lalu isi totalnya.",
+  "ui.jobs.placed_unnamed": "Nama perusahaan tidak tercetak di foto, jadi untuk sementara dimasukkan ke \"{company}\".",
+  "ui.jobs.move_to": "Pindahkan ke \"{company}\"",
   "ui.jobs.placed_day": "\"{company}\" sudah punya shift di jam lain pada hari yang sama, jadi dibuatkan perusahaan baru dan dihitung terpisah.",
   "ui.jobs.shifts_replaced": "Ada {n} shift yang jamnya tumpang tindih dengan foto, jadi diganti dengan jam di foto. Periksa apakah sudah benar.",
   "ui.jobs.left_out": "Slip gaji {start} sampai {end} ({amount} NTD) tidak punya shift untuk periode itu, jadi kali ini tidak dihitung. Setelah Anda mengisi shift periode itu, slip gaji ini akan ikut dihitung.",

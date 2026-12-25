@@ -320,6 +320,18 @@ def test_a_photo_that_went_to_its_namesake_can_go_to_the_company_that_was_just_o
     assert (split["current"], shifts(split["form"])) == (1, [10, 10])
 
 
+def test_a_payslip_without_a_company_name_moves_to_the_company_that_the_worker_picks():
+    form = read(tea(hourly_wage=200, **OCTOBER), breakfast(hourly_wage=200, gross_pay=10000, **OCTOBER))
+    slip = paid(OCTOBER, 9000, employer_name=None, hourly_wage=None)
+    first = place(slip, form, current=1)
+    assert (first["rule"], first["current"], first["form"][0]) == ("here", 1, form[0])
+    moved = place(slip, form, current=1, choice=0)
+    assert (moved["rule"], moved["near"], moved["current"]) == ("here", 0, 0)
+    # The company that was shown has its own payslip back.
+    assert moved["form"][1] == form[1]
+    assert [short(record) for record in moved["form"]] == [1000, 0]
+
+
 def test_a_company_named_by_hand_takes_the_dates_of_its_first_photo():
     [tea_shop] = read(tea(**OCTOBER))
     opened = js("jobRecord({ ...nextJob(recordJob(given.record)), employer_name: '模擬早餐店' })", record=tea_shop)

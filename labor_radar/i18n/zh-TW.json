@@ -102,6 +102,8 @@
   "ui.jobs.changed": "「{label}」原本是 {old}，這張照片上是 {new}。現在用 {new} 計算，請確認哪一個才對。",
   "ui.jobs.added_up": "「{label}」原本是 {old}，這張照片上是 {read}。日期不重疊的薪資單會加起來，現在用 {new} 計算，請確認對不對。",
   "ui.jobs.undated": "「{label}」原本是 {old}，這張照片上是 {new}。薪資單的日期不完整，看不出是不是同一個月。現在用 {new} 計算；如果是不同月份，請把金額加起來再填。",
+  "ui.jobs.placed_unnamed": "照片沒印公司名，先放在「{company}」。",
+  "ui.jobs.move_to": "改放到「{company}」",
   "ui.jobs.placed_day": "「{company}」同一天已經有別的時間的班，已另開一家，分開算。",
   "ui.jobs.shifts_replaced": "有 {n} 班和照片上的時間重疊，已換成照片上的時間，請確認對不對。",
   "ui.jobs.left_out": "{start} 到 {end} 的薪資單（{amount} 元）沒有對應的班表，這次沒有算進去。補上那段時間的班次後，就會一起算。",

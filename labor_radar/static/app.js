@@ -611,7 +611,8 @@ const PLACED_LABELS = { pay_basis: "ui.pay_basis", agreed_wage: "ui.agreed_wage"
 let placed = null;  // where the last photo went, and the form as it was before it
 
 function applyDraft(draft, choice) {
-  const before = choice ? placed.before : { jobs: [...allJobs()], current };
+  const answered = choice !== undefined;
+  const before = answered ? placed.before : { jobs: [...allJobs()], current };
   const after = placeDraft(before.jobs, before.current, draft, { samples: [meta.sample, meta.sample_new_year], choice });
   jobs = after.jobs;
   showJob(after.current);
@@ -619,32 +620,41 @@ function applyDraft(draft, choice) {
   dropResult();
   const said = (list) => JSON.stringify(list.map(jobRecord));
   // A photo that adds nothing, such as the same one again, needs no notice.
-  const news = choice || after.changes.length > 0 || said(before.jobs) !== said(after.jobs);
-  placed = news ? { before, draft, rule: after.rule, near: after.near, changes: after.changes } : null;
+  const news = answered || after.changes.length > 0 || said(before.jobs) !== said(after.jobs);
+  placed = news
+    ? { before, draft, answered, at: after.current, rule: after.rule, near: after.near, changes: after.changes } : null;
   renderPlaced();
-  if (choice) $("upload-placed").querySelector("button")?.focus();
+  if (answered) $("upload-placed").querySelector("button")?.focus();
 }
 
 function renderPlaced() {
   if (!placed) return $("upload-placed").replaceChildren();
-  const { draft, rule, near, changes, settled } = placed;
+  const { before, draft, answered, at, rule, near, changes, settled } = placed;
   const [says, answer] = rule === "same" && jobs.length === 1 ? [] : PLACED[rule] ?? [];
   const value = (box, text) => (box === "pay_basis" ? tr(`ui.pay_basis.${text}`) : text);
   const lines = changes.map(({ box, from, to, read, undated, count }) => (count
     ? tr("ui.jobs.shifts_replaced", { n: count })
     : tr(undated ? "ui.jobs.undated" : read ? "ui.jobs.added_up" : "ui.jobs.changed",
       { label: tr(PLACED_LABELS[box]), old: value(box, from), new: value(box, to), read })));
-  if (says) {
-    lines.unshift(tr(`ui.jobs.${says}`, { company: aboutJob(near) || employerName(near) || jobLabel(near) }));
+  const company = (n) => aboutJob(n) || employerName(n) || jobLabel(n);
+  // Without a name on the photo, it could belong to any of the companies.
+  const unnamed = !plain(draft.employer_name) && before.jobs.length > 1 && rule !== "sample";
+  if (unnamed && !answered && at === before.current) lines.unshift(tr("ui.jobs.placed_unnamed", { company: company(at) }));
+  else if (says) lines.unshift(tr(`ui.jobs.${says}`, { company: company(near) }));
+  const answers = answer ? [[tr(`ui.jobs.${answer}`), answer === "same" ? "here" : "new"]] : [];
+  if (unnamed) {
+    before.jobs.forEach((job, n) => {
+      if (n !== at && n !== near && !isBlank(job)) answers.push([tr("ui.jobs.move_to", { company: company(n) }), n]);
+    });
   }
-  $("upload-placed").replaceChildren(...lines.map((text) => el("p", { text })), ...(answer && !settled
-    ? [actionButton(tr(`ui.jobs.${answer}`), "secondary", () => applyDraft(draft, answer === "same" ? "here" : "new"))] : []));
+  $("upload-placed").replaceChildren(...lines.map((text) => el("p", { text })), ...(settled ? []
+    : answers.map(([text, choice]) => actionButton(text, "secondary", () => applyDraft(draft, choice)))));
 }
 
 // Placing the photo again starts from the form before it, so the offer ends once the worker has changed anything.
 function settlePlaced() {
   if (placed) placed.settled = true;
-  $("upload-placed").querySelector("button")?.remove();
+  $("upload-placed").querySelectorAll("button").forEach((button) => button.remove());
 }
 
 function clearPlaced() {
