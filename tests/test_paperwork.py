@@ -50,6 +50,18 @@ def test_a_full_time_roster_with_fewer_agreed_hours_is_written_as_a_question_too
     assert "168 小時" in text and "如果是全職，每月少給 910 元" in text and "如經認定成立：另可請求 910 元" in text
 
 
+def test_the_draft_says_how_the_hourly_rate_of_a_monthly_wage_was_worked_out():
+    def rate_lines(weekdays, wage, hours):
+        data = make_month(2026, 11, weekdays, wage, end="20:00", agreed_monthly_hours=hours)
+        return [line for line in paperwork.mediation_draft(run(data)).splitlines() if "平日每小時工資額" in line]
+    [full_time] = rate_lines(range(5), 36000, 174)
+    assert "月薪 ÷ 30 ÷ 8" in full_time
+    [read_as_full_time] = rate_lines(range(5), 36000, 168)
+    assert "月薪 ÷ 30 ÷ 8" in read_as_full_time and "168 小時" in read_as_full_time
+    [part_time] = rate_lines(range(4), 21000, 120)
+    assert "月薪 ÷ 約定每月正常工作時數 120 小時" in part_time
+
+
 def test_a_settled_record_with_nothing_open_has_no_appendix():
     a = run(make([("2026-10-12", "09:00", "17:00", 60)], *WEEK, wage=200, payslip=1400, week_starts_on="monday"))
     assert paperwork.disputes(a) == []

@@ -166,11 +166,57 @@ def test_blank_hours_with_no_forty_hour_week_are_prorated_from_the_roster():
     assert f.amount == a.claim.possible_extra == 29500 * Fraction(17 * 8, 174) - 20000
 
 
-def test_a_wage_below_the_floor_of_the_agreed_hours_keeps_the_prorated_gap():
-    a = run(make_month(2026, 11, MONDAY_TO_FRIDAY, 25000, agreed_monthly_hours=168))
+@pytest.mark.parametrize(("wage", "gap"), [(28000, 1500), (28400, 1100), (28500, 1000), (28590, 910), (29400, 100)])
+def test_a_forty_hour_roster_with_168_hours_shows_the_whole_gap_at_every_wage(wage, gap):
+    a = run(make_month(2026, 11, MONDAY_TO_FRIDAY, wage, agreed_monthly_hours=168))
     [f] = found(a, "minimum_wage")
+    assert (f.verdict, f.variant) == (Verdict.NEEDS_HUMAN, "full_time_roster")
+    assert f.amount == a.claim.possible_shortfall == gap and a.claim.shortfall == 0
+
+
+def test_the_monthly_minimum_itself_has_no_gap_with_168_hours():
+    a = run(make_month(2026, 11, MONDAY_TO_FRIDAY, 29500, agreed_monthly_hours=168))
+    assert found(a, "minimum_wage") == []
+
+
+def test_a_part_timer_with_one_forty_hour_week_keeps_the_prorated_gap():
+    data = make_month(2026, 11, range(3), 18000, agreed_monthly_hours=120)
+    data["shifts"] += [{"date": d, "start": "09:00", "end": "18:00", "break_minutes": 60}
+                       for d in ("2026-11-05", "2026-11-06")]
+    [f] = found(run(data), "minimum_wage")
     assert (f.verdict, f.variant) == (Verdict.NEEDS_HUMAN, "part_time")
-    assert f.amount == 29500 * Fraction(168, 174) - 25000
+    assert f.amount == 29500 * Fraction(120, 174) - 18000
+
+
+@pytest.mark.parametrize(("lang", "not_below"), [("zh-TW", "沒有比它低"), ("vi", "không thấp hơn"),
+                                                 ("id", "tidak lebih rendah"), ("th", "ไม่ต่ำกว่า")])
+def test_a_wage_below_the_prorated_floor_is_never_said_to_reach_it(lang, not_below):
+    view = report.render(run(make_month(2026, 11, MONDAY_TO_FRIDAY, 28000, agreed_monthly_hours=168)), lang)
+    [item] = view["needs_human"]
+    assert "28,482.76" in item["explanation"] and not_below not in item["explanation"]
+
+
+@pytest.mark.parametrize("week_starts_on", ["monday", "unknown"])
+@pytest.mark.parametrize("hours", [{}, *({"agreed_monthly_hours": h} for h in (174, 168, 160))],
+                         ids=["blank", "174", "168", "160"])
+def test_full_time_overtime_is_the_same_whichever_monthly_hours_were_typed(hours, week_starts_on):
+    a = run(make_month(2026, 11, MONDAY_TO_FRIDAY, 36000, end="20:00", week_starts_on=week_starts_on, **hours))
+    assert a.claim.shortfall == 21 * 2 * Fraction(36000, 30 * 8) * Fraction(4, 3) == 8400
+
+
+@pytest.mark.parametrize(("hours", "wage"), [(120, 21000), (168, 33600)])
+def test_without_a_forty_hour_week_overtime_uses_the_wage_over_the_agreed_hours(hours, wage):
+    a = run(make_month(2026, 11, range(4), wage, end="20:00", agreed_monthly_hours=hours))
+    assert a.claim.shortfall == 17 * 2 * Fraction(wage, hours) * Fraction(4, 3)
+
+
+@pytest.mark.parametrize("lang", ["zh-TW", "vi", "id", "th"])
+def test_the_rate_note_says_when_168_hours_were_read_as_full_time(lang):
+    def note(weekdays):
+        data = make_month(2026, 11, weekdays, 36000, end="20:00", agreed_monthly_hours=168)
+        return report.render(run(data), lang)["claim"]["rate_note"]
+    assert "168" in note(MONDAY_TO_FRIDAY) and note(MONDAY_TO_FRIDAY).count("÷") == 2
+    assert "168" not in note(range(4)) and note(range(4)).count("÷") == 3
 
 
 def test_monthly_wage_needs_whole_months():

@@ -33,10 +33,10 @@ def make(shifts, start, end, *, wage=200, payslip=None, **employment):
     return data
 
 
-def make_month(year, month, weekdays, wage, **employment):
-    """A whole month on monthly pay: 09:00-18:00 with an hour's break on these weekdays (Monday is 0)."""
+def make_month(year, month, weekdays, wage, *, end="18:00", **employment):
+    """A whole month on monthly pay: from 09:00 with an hour's break on these weekdays (Monday is 0)."""
     days = [date(year, month, n) for n in range(1, monthrange(year, month)[1] + 1)]
-    shifts = [(str(d), "09:00", "18:00", 60) for d in days if d.weekday() in weekdays]
+    shifts = [(str(d), "09:00", end, 60) for d in days if d.weekday() in weekdays]
     return make(shifts, str(days[0]), str(days[-1]), wage=wage, pay_basis="monthly", **employment)
 
 
