@@ -733,6 +733,16 @@ def test_unknown_cycle_start_says_the_most_whenever_another_start_owes_more(hour
     assert claim("unknown") == (owed, [most])
 
 
+def test_the_most_another_start_would_find_says_it_leaves_out_what_needs_a_person():
+    shifts = [(f"2026-11-{d:02d}", "09:00", "18:00", 60) for d in (*range(4, 9), *range(9, 14))]
+    a = run(make(shifts, "2026-11-01", "2026-11-30", wage=25000, pay_basis="monthly", week_starts_on="unknown"))
+    [most] = [f.params["most"] for f in found(a, "rest_day_pay", Verdict.NOTE) if f.variant == "week_start_varies_owed"]
+    assert int(most.replace(",", "")) < a.claim.possible_shortfall == 29500 - 25000
+    headline = report.render(a)["claim"]["settled_message"]
+    assert "可能短少 4,500 元" in headline
+    assert f"最多會算出短少 {most} 元，需要專人判斷的項目還沒算進去" in headline
+
+
 def test_unknown_cycle_start_owes_the_least_of_the_seven_starts():
     from labor_radar import report
     shifts = [(f"2026-10-{d:02d}", "09:00", "13:00") for d in range(5, 19)]
