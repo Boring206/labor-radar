@@ -64,6 +64,10 @@ COMP_LEAVE_RULES = ("overtime_pay", "rest_day_pay")
 """The two a worker may choose to take as time off instead of pay (勞基法 §32-1)."""
 
 
+NOT_CHECKED = ("out_of_range", "outside_effective")
+"""Findings about dates that a rule, or the data behind it, does not reach."""
+
+
 def _claim(lang: str, assessment: Assessment) -> dict:
     claim = assessment.claim
     if claim.required is None:
@@ -79,6 +83,8 @@ def _claim(lang: str, assessment: Assessment) -> dict:
     shortfall = claim.shortfall
     if claim.possible_shortfall:
         settled = t(lang, "claim.settled_possible", amount=fmt.money(claim.possible_shortfall))
+    elif any(f.variant in NOT_CHECKED for r in assessment.results for f in r.findings):
+        settled = t(lang, "claim.settled_not_checked")
     else:
         settled = t(lang, "claim.settled_assumed" if claim.paid_assumed else "claim.settled")
     no_break = next((f for r in assessment.results for f in r.findings if f.variant == "no_break"), None)

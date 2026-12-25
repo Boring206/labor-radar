@@ -4,6 +4,7 @@ a worker would have been told wrongly."""
 import json
 import re
 
+import pytest
 from conftest import agent_case, found, make, run
 
 from labor_radar import paperwork, report
@@ -58,6 +59,14 @@ def test_amounts_waiting_for_a_person_are_named_where_the_result_says_nothing_is
     view = report.render(run(record))
     assert view["claim"]["settled"] and view["claim"]["possible_extra"]
     assert view["claim"]["possible_extra"] in view["claim"]["settled_message"]
+
+
+@pytest.mark.parametrize("lang", sorted(CATALOGS))
+@pytest.mark.parametrize("payslip", (800, None))
+def test_dates_the_tool_has_no_data_for_are_never_called_paid_enough(lang, payslip):
+    record = make([("2028-10-16", "08:00", "12:00")], "2028-10-16", "2028-10-22", payslip=payslip)
+    message = report.render(run(record), lang)["claim"]["settled_message"]
+    assert message not in (CATALOGS[lang]["claim.settled"], CATALOGS[lang]["claim.settled_assumed"])
 
 
 def test_a_real_payslip_that_covers_everything_keeps_the_plain_answer():
