@@ -707,6 +707,32 @@ def test_the_most_another_start_would_find_is_rounded_like_the_shortfall():
     assert note.params["most"] == report.render(record("monday"))["claim"]["shortfall"] == "523"
 
 
+NOVEMBER_WEEKDAYS = [d for d in range(1, 31) if date(2026, 11, d).weekday() < 5]
+
+
+@pytest.mark.parametrize("hours, days, wage, agreed_hours, owed, most", [
+    # One 休息日 of 8 hours, or two when the cycle starts on Sunday: 36000 ÷ 240 × (2 × 4/3 + 6 × 5/3) = 1900 each.
+    ({}, sorted([*NOVEMBER_WEEKDAYS, 7, 8]), 36000, None, "1900", "3,800"),
+    # Only a cycle from Thursday to Wednesday holds 40 hours, which makes the hourly rate 29500 ÷ 240, not ÷ 165.
+    # No start finds 休息日 work; the 2 hours of overtime are 2 × 4/3 × the rate.
+    ({11: "20:00"}, [5, 6, 9, 10, 11], 29500, 165, "328", "477"),
+], ids=["the start used finds 休息日 work too", "no start finds any, only the hourly rate changes"])
+def test_unknown_cycle_start_says_the_most_whenever_another_start_owes_more(hours, days, wage, agreed_hours, owed, most):
+    from labor_radar.model import WEEKDAYS
+
+    def claim(week_starts_on):
+        shifts = [(f"2026-11-{d:02d}", "09:00", hours.get(d, "18:00"), 60) for d in days]
+        employment = {"agreed_monthly_hours": agreed_hours} if agreed_hours else {}
+        a = run(make(shifts, "2026-11-01", "2026-11-30", wage=wage, pay_basis="monthly",
+                     week_starts_on=week_starts_on, **employment))
+        return report.render(a)["claim"]["shortfall"], [f.params["most"] for f in found(a, "rest_day_pay", Verdict.NOTE)
+                                                        if f.variant == "week_start_varies_owed"]
+
+    each = [int(claim(day)[0]) for day in WEEKDAYS]
+    assert (f"{min(each)}", f"{max(each):,}") == (owed, most)
+    assert claim("unknown") == (owed, [most])
+
+
 def test_unknown_cycle_start_owes_the_least_of_the_seven_starts():
     from labor_radar import report
     shifts = [(f"2026-10-{d:02d}", "09:00", "13:00") for d in range(5, 19)]
