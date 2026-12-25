@@ -193,10 +193,45 @@ def test_a_new_company_has_the_pay_period_on_its_own_photo():
     assert after["form"][1]["period"] == {"start": "2026-10-01", "end": "2026-10-31"}
 
 
+# ---------- a company without a name: shifts at another wage are not added to the ones already listed ----------
+
+@pytest.mark.parametrize("on_form, on_photo, pay", [
+    (None, "模擬超商", {"wage": 230}), ("模擬早餐店", None, {"wage": 230}), (None, None, {"wage": 230}),
+    ("模擬早餐店", None, {"wage": None, "monthly_wage": 30000})])
+def test_shifts_at_another_wage_open_another_company_when_a_name_is_missing(on_form, on_photo, pay):
+    first, second = photo(on_form, wage=200, days=DAYS[:5]), photo(on_photo, days=DAYS[5:], **pay)
+    form = read(first)
+    after = place(second, form)
+    assert after["form"] == [form[0], read(second)[0]]
+    assert (after["rule"], after["near"], after["current"]) == ("wage", 0, 1)
+
+
+def test_a_company_opened_for_its_wage_is_joined_when_the_worker_says_it_is_the_same():
+    joined = place(photo(None, wage=230, days=DAYS[5:]), read(photo("模擬早餐店", wage=200, days=DAYS[:5])), choice="here")
+    assert (names(joined["form"]), shifts(joined["form"])) == (["模擬早餐店"], [10])
+    assert joined["changes"] == [{"box": "agreed_wage", "from": "200", "to": "230"}]
+
+
+def test_a_wage_typed_before_any_shift_gives_way_to_the_photo():
+    after = place(photo("模擬超商", wage=230), read(photo(None, wage=200, days=[])))
+    assert (after["rule"], shifts(after["form"])) == ("here", [10])
+    assert after["changes"] == [{"box": "agreed_wage", "from": "200", "to": "230"}]
+
+
+@pytest.mark.parametrize("days", [[], DAYS[:5]])
+def test_a_photo_without_a_new_shift_stays_with_the_company_shown_whatever_its_wage(days):
+    # The wage on a payslip is often not the one agreed on.
+    payslip = photo(None, wage=230, days=days, document_type="payslip", gross_pay=11500)
+    after = place(payslip, read(photo("模擬早餐店", wage=200)))
+    assert (after["rule"], shifts(after["form"])) == ("here", [10])
+    assert after["changes"] == [{"box": "agreed_wage", "from": "200", "to": "230"}]
+
+
 # ---------- when the page cannot tell, the worker can: the photo is placed again from where it was ----------
 
-@pytest.mark.parametrize("first, second", [(tea(), breakfast(employer_name=None)),
-                                           (tea(employer_name=None), breakfast())])
+@pytest.mark.parametrize("first, second", [(tea(), breakfast(employer_name=None, hourly_wage=185)),
+                                           (tea(employer_name=None), breakfast(hourly_wage=185)),
+                                           (tea(), breakfast(employer_name=None, hourly_wage=None))])
 def test_a_photo_that_could_be_either_joins_the_company_shown_until_the_worker_splits_it(first, second):
     form = read(first)
     joined = place(second, form)
