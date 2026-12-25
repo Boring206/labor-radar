@@ -15,10 +15,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from labor_radar.i18n import CATALOGS, t
-from labor_radar.intake import IntakeError, ShiftIn, parse_record
+from labor_radar.intake import IntakeError, PaySlipIn, ShiftIn, parse_record
 from labor_radar.model import WEEKDAYS, Answer, PayBasis, Relationship, ShiftSystem
 
 HISTORY_CAP = 20
+MAX_PAYSLIPS = 24
 MAX_SHIFTS = 200
 """Shifts one case may hold. A pay period runs a month at most, so this leaves room for several. phase()
 re-runs the engine for each answer of each open question, and at 200 shifts that takes about a second."""
@@ -223,6 +224,8 @@ class Provenance(_Strict):
     quote: str = Field("", max_length=300)
     employer: str = Field("", max_length=100)
     """The employer named by the photo or message this came from, "" when it named none."""
+    slips: list[PaySlipIn] = Field(default_factory=list, max_length=MAX_PAYSLIPS)
+    """The payslips a gross pay is the sum of. Empty when the worker typed it or the payslip shows no dates."""
 
 
 class Turn(_Strict):

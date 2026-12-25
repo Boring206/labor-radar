@@ -22,6 +22,7 @@ from labor_radar import extraction, paperwork, referrals, report
 from labor_radar.agent import guard, questions
 from labor_radar.agent.case import (
     FIELDS,
+    MAX_PAYSLIPS,
     MAX_SHIFTS,
     Case,
     Phase,
@@ -39,7 +40,7 @@ from labor_radar.agent.case import (
 )
 from labor_radar.engine import assess
 from labor_radar.i18n import CATALOGS, t
-from labor_radar.intake import parse_record
+from labor_radar.intake import PaySlipIn, parse_record
 from labor_radar.rules import law
 from labor_radar.rules.registry import RULES
 
@@ -82,6 +83,8 @@ class Ctx:
     same: Turn | None = None
     """The earlier message that was left out, once the worker has said it is from the same employer. Its words may be
     quoted too."""
+    paid_before: bool = False
+    """Whether a pay was stored before this message. A pay both typed and shown by the photo sent along is one pay."""
 
     def ground(self, text: str, case: Case | None = None) -> None:
         """Text derived from `case` vouches for its numbers only while those facts hold."""
@@ -461,6 +464,11 @@ def set_facts(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
         return _leave_out(name, unsettled, ctx)
     if unsettled is None:
         _answered(new)
+    pay_from = [source_of(c, "payslips.gross_pay") for c in (case, new)]
+    if ctx.paid_before and "payslips.gross_pay" in applied and pay_from[0] != pay_from[1]:
+        result["ask_worker"] = ["This pay replaced the pay stored earlier. Unless the worker said that it was corrected or "
+                                "is the total, ask whether it is for another month, and if so ask them to type the total "
+                                "pay of all the months."]
     result["stored_as"] = {p: _label(new, p) for p in applied if p in questions.BY_PATH}
     after, result = _outcome(case, new, result, ctx.lang)
     if unsettled is None or not _has(ctx.start, "shifts"):
@@ -499,6 +507,18 @@ def _photo_set(case: Case, values: dict[str, Any], photo: Provenance, conflicts:
         case.provenance[path] = photo
 
 
+def _payslips(kept: list[PaySlipIn], draft: extraction.Draft) -> list[PaySlipIn]:
+    """`kept` and this payslip, which comes last. It takes the place of those it shares a day with, so that a payslip
+    sent twice or corrected counts once. [] when its dates cannot be used."""
+    try:
+        this = PaySlipIn.model_validate({"period": {"start": draft.pay_period_start, "end": draft.pay_period_end},
+                                         "gross_pay": draft.gross_pay})
+    except ValueError:
+        return []
+    others = [slip for slip in kept if slip.period.end < this.period.start or this.period.end < slip.period.start]
+    return [*others, this][-MAX_PAYSLIPS:]
+
+
 def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
     if ctx.attachment is None:
         return _error(case, "no file is attached to this message")
@@ -533,10 +553,27 @@ def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
             else ("monthly", draft.monthly_wage) if draft.monthly_wage else None)
     if wage:
         _photo_set(new, {"employment.pay_basis": wage[0], "employment.agreed_wage": wage[1]}, photo, conflicts, rejected)
+    asks = []
     if draft.gross_pay is not None:
-        period = ({"period.start": draft.pay_period_start.isoformat(), "period.end": draft.pay_period_end.isoformat()}
-                  if draft.pay_period_start and draft.pay_period_end else {})
-        _photo_set(new, {"payslips.gross_pay": draft.gross_pay, **period}, photo, conflicts, rejected)
+        kept = source_of(case, "payslips.gross_pay").slips
+        slips, pay = _payslips(kept, draft), {"payslips.gross_pay": draft.gross_pay}
+        days = [date.fromisoformat(shift["date"]) for shift in new.draft.get("shifts", [])]
+        without_shifts = [slip.period for slip in slips
+                          if not any(slip.period.start <= day <= slip.period.end for day in days)]
+        # The dates of a pay stored without them do not matter once this payslip covers every shift.
+        covers = bool(days and slips) and all(slips[-1].period.start <= day <= slips[-1].period.end for day in days)
+        if get_path(case.draft, "payslips.gross_pay") is not None and not (kept and slips) and not covers:
+            asks.append("Ask whether this payslip and the pay stored earlier are for different months. The dates do not "
+                        "tell, and only one amount is stored. If they are, ask the worker to type the total pay of all "
+                        "the months.")
+        elif slips:
+            pay = {"payslips.gross_pay": str(sum(slip.gross_pay for slip in slips)),
+                   "period.start": min(slip.period.start for slip in slips).isoformat(),
+                   "period.end": max(slip.period.end for slip in slips).isoformat()}
+            if len(slips) > 1:
+                asks += [f"Ask for the shifts from {period.start} to {period.end}. The pay of those days is counted, but "
+                         f"none of their shifts is stored." for period in without_shifts]
+        _photo_set(new, pay, photo.model_copy(update={"slips": slips}), conflicts, rejected)
     named = {"worker.name": (draft.worker_name or "").strip()[:100],
              "employer.name": "" if _names_another(case, name) else name}
     for path, value in named.items():
@@ -548,7 +585,6 @@ def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
     ctx.refused = None
     if unsettled is None:
         _answered(new)
-    asks = []
     restart, said = t(ctx.lang, "agent.new"), get_path(case.draft, "employer.name") or ""
     if unsettled and not name and _has(case, "shifts", "payslips.gross_pay") and _adds_work(case, new):
         asks.append(f"Ask whether this photo and the data stored earlier are both from "
@@ -724,7 +760,7 @@ TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
          "'unknown' when the worker says they do not know. Pick the option whose wording matches what the "
          "worker said, not the one that sounds closest to a legal term. "
          "Other values: employment.pay_basis hourly|monthly; employment.agreed_wage a number in NTD; "
-         "employment.domestic_worker true|false; payslips.gross_pay the pay before deductions. "
+         "employment.domestic_worker true|false; payslips.gross_pay the pay before deductions, all months together. "
          + _VALUE_GUIDE,
          _object({"facts": {"type": "ARRAY", "items": _object({
              "path": {"type": "STRING", "enum": _PATHS},
@@ -770,7 +806,7 @@ def call(case: Case, name: str, args: Any, ctx: Ctx) -> tuple[Case, dict]:
     if not isinstance(args, dict):
         return _error(case, "arguments must be an object")
     if ctx.start is None:
-        ctx.start = case
+        ctx.start, ctx.paid_before = case, get_path(case.draft, "payslips.gross_pay") is not None
     try:
         return tool.handler(case, args, ctx)
     except Exception as error:  # what the model or a photo sends must never end the turn with a 500
