@@ -92,6 +92,13 @@ function nextJob(job) {
 const isBlank = (job) => !job.employer_name && !Number(job.agreed_wage) && !job.agreed_monthly_hours
   && job.gross_pay === "" && !job.jsonEdited && !job.rows.some((row) => row.date || row.start || row.end);
 
+// Where the example opens: over the company shown, or another one, that is blank or still has the example's company
+// name. Any other company is what the worker typed, so the example then goes after the last one.
+function sampleSpot(jobs, current, samples) {
+  const free = (job) => isBlank(job) || samples.some((sample) => job.employer_name === sample.employer.name);
+  return [current, ...jobs.keys()].find((n) => free(jobs[n])) ?? jobs.length;
+}
+
 // Names are printed with or without accents, in full-width letters, with other spacing. Only Latin accents are dropped:
 // Thai vowel signs are marks too, and they tell words apart.
 const plain = (name) => (name ?? "").normalize("NFKD").toLowerCase()

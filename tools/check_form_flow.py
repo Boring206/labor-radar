@@ -1,5 +1,6 @@
 """Acceptance check of the form in a real browser: mistakes are named in the worker's language, a half-filled
-shift is never dropped in silence, a lost connection leaves the form usable, and two companies stay apart.
+shift is never dropped in silence, a lost connection leaves the form usable, two companies stay apart, and the
+example never covers a company the worker typed.
 
     uv run uvicorn labor_radar.web:app --port 8742
     uv run --with playwright python tools/check_form_flow.py --url http://127.0.0.1:8742/ --chrome <chromium path>
@@ -346,7 +347,48 @@ def two_companies(browser, url, expect) -> None:
     expect("no script error with two companies", not crashes, crashes)
 
 
-FLOWS = {"one": one_company, "two": two_companies}
+def the_example(browser, url, expect) -> None:
+    page = browser.new_page(viewport={"width": 1920, "height": 1080})
+    page.set_default_timeout(60_000)
+    crashes = []
+    page.on("pageerror", lambda e: crashes.append(str(e)))
+    page.goto(url)
+    page.wait_for_function("Object.keys(strings).length && meta.sample")
+    example = page.evaluate("meta.sample.employer.name")
+    names = lambda: page.evaluate("allJobs().map((job) => job.employer_name)")
+    record = lambda n: page.evaluate("(n) => JSON.stringify(jobRecord(allJobs()[n]))", n)
+    shown = lambda: page.input_value("#employer_name")
+
+    def owed() -> list:
+        page.click("#check")
+        page.wait_for_function("!$('check').disabled")
+        return [text.strip() for text in page.locator("#result .owed").all_inner_texts()]
+
+    for button, amount in (("#sample", "1,856元"), ("#sample-new-year", "1,678元")):
+        page.click("#sample")
+        page.fill("#agreed_wage", "200")
+        page.click(button)
+        got = names(), owed()
+        expect(f"{button} replaces an example that was changed", got == ([example], [amount]), got)
+
+    page.click("#sample")
+    page.click("#add-job")
+    page.fill("#employer_name", "虛構早餐店")
+    page.fill("#agreed_wage", "190")
+    second = record(1)
+    page.click("#sample")
+    expect("the example leaves the second company as it was typed",
+           (names(), record(1), shown()) == ([example, "虛構早餐店"], second, example), (names(), shown()))
+    page.fill("#employer_name", "虛構餐廳")
+    first = record(0)
+    page.click("#sample-new-year")
+    expect("the example opens as another company when all of them are the worker's",
+           (names(), shown()) == (["虛構餐廳", "虛構早餐店", example], example)
+           and [record(0), record(1)] == [first, second], (names(), shown()))
+    expect("no script error with the example", not crashes, crashes)
+
+
+FLOWS = {"one": one_company, "two": two_companies, "example": the_example}
 
 
 def main() -> int:

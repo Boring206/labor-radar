@@ -547,6 +547,20 @@ def test_neither_example_names_a_date_as_unpaid():
     assert js("given.samples.map((record) => checkRecord(recordJob(record)).unpaid)", samples=samples) == [[], []]
 
 
+# ---------- the example button ----------
+
+def test_the_example_opens_over_a_blank_company_or_an_example_but_never_over_what_was_typed(sample):
+    changed = sample | {"employment": sample["employment"] | {"agreed_wage": 186}}
+    typed = sample | {"employer": {"name": "模擬早餐店"}}
+    unnamed = sample | {"employer": {"name": "—"}}
+    forms = [([None], 0), ([sample], 0), ([changed], 0), ([typed], 0), ([unnamed], 0), ([typed, typed], 1),
+             # An example or a blank company elsewhere on the form is used before another one is added.
+             ([sample, typed], 1), ([typed, None], 0)]
+    assert js("""given.forms.map(([form, current]) =>
+        sampleSpot(form.map((record) => recordJob(record ?? BLANK_RECORD)), current, [given.sample]))""",
+              forms=forms, sample=sample) == [0, 0, 0, 1, 1, 2, 0, 1]
+
+
 # ---------- the page ----------
 
 def test_the_page_loads_the_companies_before_the_form_that_uses_them():

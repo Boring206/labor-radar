@@ -766,6 +766,9 @@ async function init() {
     await translateResult();
   });
   const loadSample = (record) => {
+    const at = sampleSpot(allJobs(), current, [meta.sample, meta.sample_new_year]);
+    if (at === jobs.length) jobs.push(recordJob(BLANK_RECORD));
+    switchJob(at);
     fillForm(record);
     $("job-card").scrollIntoView({ behavior: "smooth" });
     $("job-card").classList.remove("flash"); void $("job-card").offsetWidth; $("job-card").classList.add("flash");
