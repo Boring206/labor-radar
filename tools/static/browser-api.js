@@ -64,7 +64,8 @@
   let metaPromise = null;
   const getMeta = () => (metaPromise ??= realFetch(new URL("api/meta.json", SITE))
     .then((r) => (r.ok ? r.json() : null))
-    .catch(() => null));
+    .catch(() => null)
+    .then((meta) => { if (!meta) metaPromise = null; return meta; }));  // lost on the way: the next caller asks again
 
   const sendEvent = (statsUrl, event) => {
     realFetch(statsUrl, {

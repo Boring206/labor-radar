@@ -26,7 +26,17 @@ function richText(text) {
   return escaped.replace(/\*\*(.+?)\*\*/g, "<mark>$1</mark>").replace(/\n/g, "<br>");
 }
 
-const fetchStrings = async () => (await fetch(`/api/i18n/${lang}`)).json();
+const fetchJson = async (path) => {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+  return response.json();
+};
+// The page is blank and dead without these files, and a weak connection drops one now and then: ask once more.
+const fetchTwice = (path) => fetchJson(path).catch(async () => {
+  await new Promise((done) => setTimeout(done, 1000));
+  return fetchJson(path);
+});
+const fetchStrings = () => fetchTwice(`/api/i18n/${lang}`);
 
 async function loadStrings(loading = fetchStrings()) {
   strings = await loading;
@@ -717,11 +727,16 @@ async function runExtract() {
 async function init() {
   // A desktop browser may open the next LINE link in this tab, changing only the fragment: start over as a new page would.
   window.addEventListener("hashchange", () => { if (location.hash.startsWith("#line=")) location.reload(); });
-  const loading = fetchStrings();
-  meta = await (await fetch("/api/meta")).json();
+  let words;
+  try {
+    [meta, words] = await Promise.all([fetchTwice("/api/meta"), fetchStrings()]);
+  } catch (error) {
+    $("load-failed").hidden = false;
+    throw error;
+  }
   $("lang").replaceChildren(...meta.languages.map((l) => el("option", { value: l.code, text: l.name })));
   $("lang").value = lang;
-  await loadStrings(loading);
+  await loadStrings(words);
   if (typeof meta.line_oa === "string" && meta.line_oa) {
     $("sample-new-year").insertAdjacentElement("afterend",
       el("a", { class: "line-oa", href: meta.line_oa, target: "_blank", rel: "noopener", "data-i18n": "ui.line_oa.add", text: tr("ui.line_oa.add") }));

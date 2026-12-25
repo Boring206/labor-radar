@@ -20,6 +20,7 @@ from tools import build_static  # noqa: E402
 
 OWED = "1,856"  # the sample's amount
 NOT_LOADED = "檢查程式沒有下載完"  # start of ui.check.not_loaded in zh-TW
+INCOMPLETE = "網頁沒有載入完整，請重新整理"  # written in index.html: the page has no catalog yet
 
 
 def settled(page, selector: str, timeout: int) -> bool:
@@ -53,6 +54,30 @@ def engine_cut_off(browser, base: str, check) -> None:
     page.close()
 
 
+def page_file_lost(browser, base: str, check, name: str, times: int) -> None:
+    """A file the page cannot start without does not arrive, the first `times` times it is asked for."""
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.route("https://cdn.jsdelivr.net/**", lambda route: route.abort())  # the engine is not needed here
+    asked = []
+
+    def lose(route):
+        asked.append(name)
+        if len(asked) <= times:
+            route.abort("connectionreset")
+        else:
+            route.continue_()
+
+    page.route(f"**/api/{name}", lose)
+    page.goto(base)
+    if times == 1:
+        check(settled(page, "#sample:has-text('範例')", 10000), f"{name} lost once: the page asks again and has its words")
+        check(page.is_hidden("#load-failed"), f"{name} lost once: no warning is left on the page")
+    else:
+        said = page.inner_text("#load-failed") if settled(page, "#load-failed", 10000) else ""
+        check(INCOMPLETE in said, f"{name} never arrives: the page asks for a reload {said!r}")
+    page.close()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--chrome", default=None)
@@ -75,6 +100,9 @@ def main() -> int:
         try:
             with sync_playwright() as p:
                 browser = p.chromium.launch(executable_path=args.chrome)
+                for name in ("meta.json", "i18n/zh-TW.json"):
+                    for times in (1, 99):
+                        page_file_lost(browser, base, check, name, times)
                 engine_cut_off(browser, base, check)
                 browser.close()
         finally:
