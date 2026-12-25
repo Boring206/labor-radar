@@ -134,7 +134,7 @@ def test_a_fact_changed_in_the_report_phase_sends_the_worker_back_to_confirm():
     changed = run_turn(reported.case, "時薪改成200", llm, "zh-TW")
     assert changed.phase is Phase.CONFIRM and changed.case.confirmed is False
     assert changed.report_view is None
-    assert changed.reply == "已經改了，請再確認一次資料表。"
+    assert changed.reply.splitlines()[0] == "已經改了，請再確認一次資料表。"
 
 
 def _response(request, tool):
@@ -150,7 +150,7 @@ def test_a_check_run_earlier_in_the_same_turn_stops_counting_once_a_fact_changes
                        quote_the_check, Step.saying("時薪改了，請再檢查資料表，沒問題就按確認資料。")])
     result = run_turn(confirmed_case(), "時薪改成190", llm, "zh-TW")
     assert result.phase is Phase.CONFIRM
-    assert result.reply == "時薪改了，請再檢查資料表，沒問題就按確認資料。"
+    assert result.reply.splitlines()[0] == "時薪改了，請再檢查資料表，沒問題就按確認資料。"
     assert [e["action"] for e in result.trace if e["kind"] == "guard"] == ["rewritten"]
 
 
@@ -163,7 +163,7 @@ def test_a_mediation_draft_made_before_a_fact_changed_no_longer_grounds_its_amou
                        set_facts(fact("employment.agreed_wage", 190, "時薪改成190")),
                        quote_the_draft, Step.saying("時薪改了，請再檢查資料表。")])
     result = run_turn(confirmed_case(), "時薪改成190", llm, "zh-TW")
-    assert result.reply == "時薪改了，請再檢查資料表。"
+    assert result.reply.splitlines()[0] == "時薪改了，請再檢查資料表。"
 
 
 def test_a_made_up_number_is_sent_back_once_and_the_rewrite_is_used():

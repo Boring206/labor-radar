@@ -130,7 +130,7 @@ def test_a_tapped_option_is_stored_as_the_workers_answer_and_its_words_are_not_q
     ]
     body = tap(case, "shift_system", "flexible").json()
     assert body["case"]["draft"]["employment"]["shift_system"] == "flexible"
-    assert body["case"]["provenance"]["employment.shift_system"] == {"source": "user", "quote": label}
+    assert body["case"]["provenance"]["employment.shift_system"] == {"source": "user", "quote": label, "employer": "", "slips": []}
     assert "shift_system" in body["case"]["answered"]
     assert body["case"]["history"][-2]["text"] == f"{question} → {label}"
     assert body["trace"][0]["ok"] is False and "quote" in body["trace"][0]["rejected"][0]["error"]
@@ -139,7 +139,7 @@ def test_a_tapped_option_is_stored_as_the_workers_answer_and_its_words_are_not_q
 def test_dont_know_can_be_tapped_too(scripted, sample):
     scripted.script += [Step.calling(("next_questions", {})), Step.saying("好，請檢查資料表。")]
     body = tap(agent_case(sample, shift_system="unknown"), "shift_system", "unknown").json()
-    assert body["case"]["provenance"]["employment.shift_system"] == {"source": "user", "quote": "不確定"}
+    assert body["case"]["provenance"]["employment.shift_system"] == {"source": "user", "quote": "不確定", "employer": "", "slips": []}
     assert body["phase"] == "confirm"
 
 
