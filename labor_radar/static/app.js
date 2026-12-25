@@ -143,7 +143,7 @@ function readJob() {
 }
 
 function allJobs() {
-  jobs[current] = readJob();
+  jobs[current] = { ...readJob(), guessed: jobs[current].guessed };
   return jobs;
 }
 
@@ -543,6 +543,14 @@ function dropResult() {
   $("result").hidden = true;
 }
 
+function showPeriodFromShifts() {
+  const period = periodFromShifts(allJobs()[current]);
+  if (!period) return;
+  $("period_start").value = period.start;
+  $("period_end").value = period.end;
+  $("json").value = JSON.stringify(readForm(), null, 2);
+}
+
 async function runCheck() {
   if ($("check").disabled) return;
   const shown = current;
@@ -551,6 +559,7 @@ async function runCheck() {
   for (const n of filled.length ? filled : [shown]) {
     switchJob(n);
     const fromJson = jsonEdited && $("json").closest("details").open;
+    if (!fromJson) showPeriodFromShifts();
     const { record, left, unpaid } = fromJson ? { record: safeJson($("json").value), left: [], unpaid: [] } : checkRecord(readJob());
     if (!record) return showErrors(["JSON"], aboutJob(n));
     const problems = fromJson ? [] : formProblems();
@@ -778,6 +787,7 @@ async function init() {
   $("form-mode").addEventListener("input", (e) => {
     if ($("result").contains(e.target)) return;  // a box ticked in the report is not the worker's data
     e.target.removeAttribute("aria-invalid");
+    if (e.target === $("period_start") || e.target === $("period_end")) jobs[current].guessed = false;
     if (e.target === $("json")) { jsonEdited = true; settlePlaced(); dropResult(); }
     else if (e.target !== $("photo")) formEdited();
   });

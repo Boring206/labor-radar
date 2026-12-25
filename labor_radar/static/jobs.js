@@ -83,10 +83,21 @@ function otherDates(record) {
   return next !== day(record.period.end) + 1;
 }
 
-// Another company of the same worker, in the same place and over the same dates.
+// Another company of the same worker, in the same place. The dates are a guess until the worker or a photo gives them.
 function nextJob(job) {
   const { worker, city, period } = jobRecord(job);
-  return recordJob({ ...BLANK_RECORD, worker, city, period });
+  return { ...recordJob({ ...BLANK_RECORD, worker, city, period }), guessed: dated(period) };
+}
+
+// The dates of the shifts, once one of them is outside the dates nextJob guessed. Null when the dates on the form stand.
+function periodFromShifts(job) {
+  const { period } = jobRecord(job);
+  const days = job.rows.map((row) => row.date).filter(Boolean).sort();
+  if (!job.guessed || days.every((day) => covers({ period }, day))) return null;
+  const [start, end] = [days[0], days[days.length - 1]];
+  if (job.pay_basis !== "monthly") return { start, end };
+  const [year, month] = end.split("-").map(Number);  // a monthly wage is for whole months
+  return { start: `${start.slice(0, 8)}01`, end: `${end.slice(0, 8)}${new Date(year, month, 0).getDate()}` };
 }
 
 const isBlank = (job) => !job.employer_name && !Number(job.agreed_wage) && !job.agreed_monthly_hours
@@ -180,6 +191,7 @@ function addDraft(job, draft) {
     ...next.rows.filter((row) => row.start && row.end).map((row) => row.date)].filter(Boolean).sort();
   next.period_start = dates[0] ?? "";
   next.period_end = dates[dates.length - 1] ?? "";
+  next.guessed = Boolean(job.guessed) && !draftDates(draft).length;
   return { ...next, json: JSON.stringify(jobRecord(next), null, 2), jsonEdited: false };
 }
 

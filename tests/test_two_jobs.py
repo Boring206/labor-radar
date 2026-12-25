@@ -547,6 +547,25 @@ def test_neither_example_names_a_date_as_unpaid():
     assert js("given.samples.map((record) => checkRecord(recordJob(record)).unpaid)", samples=samples) == [[], []]
 
 
+# ---------- the dates a company added by hand starts with ----------
+
+def test_the_dates_carried_over_give_way_to_shifts_on_other_dates(sample):
+    typed = lambda days, **more: {"rows": [{"date": day, "start": "09:00", "end": "12:00", "break_minutes": "0"}
+                                           for day in days]} | more
+    companies = [typed(NOVEMBER_DAYS), typed(NOVEMBER_DAYS, pay_basis="monthly"), typed(DAYS), typed([]),
+                 # The worker changed the dates, so a shift outside them is a mistake to report.
+                 typed(NOVEMBER_DAYS, guessed=False)]
+    assert js("given.companies.map((typed) => periodFromShifts({ ...nextJob(recordJob(given.sample)), ...typed }))",
+              companies=companies, sample=sample) == [
+        {"start": "2026-11-02", "end": "2026-11-13"}, {"start": "2026-11-01", "end": "2026-11-30"}, None, None, None]
+
+
+def test_the_dates_of_a_photo_are_not_a_guess(sample):
+    assert js("""[given.dated, given.undated].map((draft) =>
+        addDraft(nextJob(recordJob(given.sample)), draft).guessed)""",
+              sample=sample, dated=breakfast(), undated=breakfast(days=[])) == [False, True]
+
+
 # ---------- the example button ----------
 
 def test_the_example_opens_over_a_blank_company_or_an_example_but_never_over_what_was_typed(sample):
