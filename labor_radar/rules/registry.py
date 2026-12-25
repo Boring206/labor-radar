@@ -430,8 +430,10 @@ def check_holiday_pay(ledger: Ledger) -> Iterator[Finding]:
                                 {"date": fmt.day(d.day), "hours": fmt.hours(within), "rate": fmt.money(rate)},
                                 NTD(within * rate)),))
     for day in sorted(straddled):
-        yield Finding("holiday_pay", Verdict.NEEDS_HUMAN, "crosses_midnight", (day,),
-                      {"date": fmt.day(day), "holiday": holidays.on(day).name})
+        holiday = holidays.on(day)
+        yield Finding("holiday_pay", Verdict.NEEDS_HUMAN,
+                      "voting_day_crosses_midnight" if holiday.voters_only else "crosses_midnight", (day,),
+                      {"date": fmt.day(day), "holiday": holiday.name})
     yield from _holidays_off(ledger, straddled)
 
 

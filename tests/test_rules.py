@@ -8,6 +8,7 @@ import pytest
 from conftest import found, make, make_month, run
 
 from labor_radar import report
+from labor_radar.i18n import t
 from labor_radar.rules.core import Verdict
 
 MON, TUE, WED, THU, FRI, SAT, SUN = (f"2026-10-{d:02d}" for d in range(5, 12))
@@ -467,6 +468,15 @@ def test_shift_crossing_midnight_into_a_holiday_needs_a_human():
     a = run(make([(FRI, "22:00", "06:00")], MON, SUN))
     [f] = found(a, "holiday_pay")
     assert f.verdict is Verdict.NEEDS_HUMAN and f.variant == "crosses_midnight"
+
+
+# 勞動部107年11月8日勞動條3字第1070131460號公告：具有投票權且該日原屬工作日的勞工才放假
+@pytest.mark.parametrize("start", ["2026-11-27", "2026-11-28"])
+def test_a_night_shift_touching_polling_day_says_that_only_voters_get_the_day_off(start):
+    [f] = found(run(make([(start, "22:00", "06:00")], "2026-11-23", "2026-11-29")), "holiday_pay")
+    assert f.verdict is Verdict.NEEDS_HUMAN
+    voters = {"zh-TW": "有投票權", "vi": "quyền bỏ phiếu", "id": "hak pilih", "th": "สิทธิเลือกตั้ง"}
+    assert all(word in t(lang, f"rule.holiday_pay.{f.variant}", **f.params) for lang, word in voters.items())
 
 
 # 紀念日及節日實施條例第10條「自公布日施行」，114年5月28日公布；中央法規標準法第13條：起算至第三日
