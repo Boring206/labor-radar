@@ -44,6 +44,8 @@ flowchart LR
   1. 使用者按「確認資料」前，AI 助理拿不到規則引擎的結果。
   2. AI 填的每個值都先驗證。從對話記下的值，原話必須逐字出現在使用者的訊息裡；從照片讀到的值會標「照片」，由使用者確認。
   3. 護欄檢查 AI 寫出的數字、日期和條號有沒有依據。引擎結果出來前，中文回覆不能出現「違法」「少給」這類字眼。檢查不到的寫法列在 [README_dev.md](README_dev.md) 的「已知限制」，金額一律以規則引擎的報告為準。
+- **一家公司算一份**：同時做兩份工作的人，按「加一家公司」分開填；放進照片時，程式會依公司名稱和時薪判斷是哪一家，判斷錯了可以按按鈕改。每家公司各有一份結果和一份調解申請書草稿，金額不會加在一起。幾家加起來的總工時沒有檢查。
+- **沒對到的會說明**：某些班沒有薪資單，或薪資單的日期不在填的期間裡，結果旁邊會寫一句說明。改了資料以後，舊的結果會先收起來，要再按一次檢查。
 - **看不出結論的不下結論**：例如兼職的每週排班算不算輪班制有爭議，這種情況只列「需要專人判斷」，並說明原因。
 
 ![AI 助理畫面：上方是四個步驟，左邊的對話一次問一題會影響結果的題目，右邊是資料，每一項標出來源、可以按「改」](samples/agent_ui_clarify.png)
@@ -122,7 +124,7 @@ uv run python -m labor_radar samples/lin_xiaomei.json
 uv run pytest -q
 ```
 
-共 751 個測試，輸出紀錄在 [`samples/pytest_output.txt`](samples/pytest_output.txt)。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。另外有一套只照法條寫的獨立算法，拿隨機班表和規則引擎互相比對。`tests/test_docs.py` 會拿這份說明和程式對照，對不上就失敗。
+共 1174 個測試，輸出紀錄在 [`samples/pytest_output.txt`](samples/pytest_output.txt)。規則的預期金額是從條文手算的，不是把程式的輸出抄回來。另外有一套只照法條寫的獨立算法，拿隨機班表和規則引擎互相比對。`tests/test_docs.py` 會拿這份說明和程式對照，對不上就失敗。
 
 ## 企劃書寫的功能，在程式哪裡
 
@@ -154,6 +156,7 @@ uv run pytest -q
 | 匿名試用統計 | `labor_radar/stats.py`、`tools/static/stats.gs` |
 | 說明裡的條號連到法規資料庫、法條標籤點開看原文 | `labor_radar/static/app.js`、`labor_radar/rules/law.py` |
 | 表單漏填、填錯和斷線的提醒 | `labor_radar/static/app.js` |
+| 同時做兩份工作時，每家公司分開算 | `labor_radar/static/jobs.js`、`labor_radar/agent/tools.py` |
 | 用第二套獨立算法核對金額 | `tools/oracle.py`、`tools/oracle_diff.py` |
 | 對建好的網站做瀏覽器檢查 | `tools/check_*.py`，各自檢查什麼見 [README_dev.md](README_dev.md) |
 | 說明文件和程式對照 | `tests/test_docs.py` |
