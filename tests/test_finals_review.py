@@ -250,4 +250,4 @@ def test_a_notice_without_a_date_is_written_out_in_the_draft():
     later = run(make([("2028-02-01", "09:00", "13:00")], "2028-02-01", "2028-02-07"))
     draft = paperwork.mediation_draft(later)
     assert "事實：國定假日工資：\n" not in draft
-    assert "國定假日資料只涵蓋" in draft
+    assert "這些日子有沒有國定假日，沒有一起檢查。" in draft

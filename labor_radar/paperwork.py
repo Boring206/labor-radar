@@ -10,6 +10,7 @@ from labor_radar.engine import Assessment
 from labor_radar.i18n import fill, t
 from labor_radar.model import PayBasis
 from labor_radar.rules.core import Gate, Verdict
+from labor_radar.rules.registry import RULES
 
 LANG = "zh-TW"
 FORM_PAGE = "https://labor.kcg.gov.tw/cp.aspx?n=29690B60441433D1&s=1301B51BB7C67579"
@@ -22,30 +23,42 @@ STORY = {
     ("minimum_wage", "monthly"): "{month} 約定月薪 {agreed} 元，低於每月{name} {minimum} 元。",
     ("minimum_wage", "part_time_hours_unknown"): "{month} 約定月薪 {agreed} 元，低於每月{name} {minimum} 元。雙方約定的每月正常工作時數待確認：如果是全職，每月少給 {gap} 元；如果是部分工時，{name}按工作時間比例計算，依班表估算為 {floor} 元。",
     ("minimum_wage", "full_time_roster"): "{month} 約定月薪 {agreed} 元，低於每月{name} {minimum} 元。約定每月正常工作時數填 {hours} 小時，但班表至少有一週正常工時達 40 小時；如果是全職，每月少給 {gap} 元。",
+    ("minimum_wage", "part_time"): "{month} 約定月薪 {agreed} 元，約定每月正常工作時數 {hours} 小時。按全職每月 {full} 小時的比例計算，每月{name}是 {floor} 元，約定月薪低於這個金額。",
+    ("minimum_wage", "partial_month"): "紀錄期間沒有包含完整的月份，所以沒有比較約定月薪和每月最低工資。",
+    ("minimum_wage", "out_of_range"): "紀錄有部分日期不在 {first} 至 {last} 之間，這些日子的最低工資沒有一起檢查。",
     ("overtime_pay", "hourly"): "{date} 工作 {hours} 小時，其中 {overtime} 小時為延長工作時間，請求依第 24 條第 1 項給付延長工時工資。",
     ("overtime_pay", "monthly"): "{date} 工作 {hours} 小時，其中 {overtime} 小時為延長工作時間，請求依第 24 條第 1 項給付延長工時工資。",
     ("daily_hours_cap", "over_12"): "{date} 工作 {hours} 小時，超過一日 12 小時之上限。",
     ("monthly_overtime_cap", "over_54"): "{month} 延長工作時間（含休息日出勤）共 {overtime} 小時，超過每月 54 小時之上限。",
     ("monthly_overtime_cap", "over_46"): "{month} 延長工作時間（含休息日出勤）共 {overtime} 小時，超過每月 46 小時之上限。",
+    ("monthly_overtime_cap", "over_46_with_consent"): "{month} 延長工作時間（含休息日出勤）共 {overtime} 小時，超過 46 小時，沒有超過 54 小時。",
+    ("monthly_overtime_cap", "over_46_consent_unknown"): "{month} 延長工作時間（含休息日出勤）共 {overtime} 小時，超過 46 小時，沒有超過 54 小時。",
+    ("quarterly_overtime_cap", "over_138"): "{first} 至 {last} 三個月的延長工作時間（含休息日出勤）合計 {overtime} 小時，超過 138 小時。三個月是用日曆月份估算的。",
+    ("quarterly_overtime_cap", "over_138_consent_unknown"): "{first} 至 {last} 三個月的延長工作時間（含休息日出勤）合計 {overtime} 小時，超過 138 小時。三個月是用日曆月份估算的。",
     ("shift_rest", "under_11"): "{end} 下班後，{start} 即排定上班，更換班次之間僅休息 {rest} 小時，未達連續 11 小時。",
     ("shift_rest", "under_8"): "{end} 下班後，{start} 即排定上班，更換班次之間僅休息 {rest} 小時，未達連續 8 小時。",
     ("rest_break", "no_break"): "{dates} 各日連續工作逾 4 小時（最長 {longest} 小時），班次紀錄未記載休息時間。",
+    ("rest_break", "short_break"): "{dates} 各日有記載休息時間，但合計長度少於每工作 4 小時休息 30 分鐘。",
     ("regular_leave", "over_6"): "{first} 至 {last} 連續出勤 {days} 日，超過 6 日。",
+    ("regular_leave", "worked_pay"): "{date} 所在之週 7 日都有出勤，沒有例假。該日工時最短（{hours} 小時），以該日作為例假出勤計算。",
     ("rest_day_pay", "inferred"): "{date} 所在之週休息不足 2 日，{date} 出勤 {hours} 小時應屬休息日工作，請求依第 24 條第 2 項給付休息日工資。",
     ("rest_day_pay", "inferred_assumed"): "以{weekday}為 7 日週期起日計算，{date} 所在之週休息不足 2 日，{date} 出勤 {hours} 小時應屬休息日工作，請求依第 24 條第 2 項給付休息日工資。",
     ("holiday_pay", "worked"): "{date}（{holiday}）出勤 {hours} 小時，請求依第 39 條加倍發給工資。",
     ("holiday_pay", "worked_short_week"): "{date}（{holiday}）出勤 {hours} 小時，該週休息不足 2 日。當日如為原定上班日，應依第 39 條加倍發給工資；如為休息日或例假，應另予補假（施行細則第 23-1 條）。",
+    ("holiday_pay", "voting_day"): "{date}（{holiday}）出勤 {hours} 小時。這一天是有投票權的勞工才放假的日子。",
+    ("holiday_pay", "crosses_midnight"): "有一個班次跨過午夜，碰到 {date}（{holiday}）這個國定假日。",
+    ("holiday_pay", "off_day"): "{dates}（{holidays}）是國定假日，當天沒有上班。",
+    ("holiday_pay", "off_day_monthly"): "{dates}（{holidays}）是國定假日，當天沒有上班。",
+    ("holiday_pay", "off_voting_day"): "{date}（{holiday}）當天沒有上班。這一天是有投票權的勞工才放假的日子。",
+    ("holiday_pay", "out_of_range"): "紀錄有部分日期不在 {start} 至 {end} 之間，這些日子有沒有國定假日，沒有一起檢查。",
 }
-STORY["holiday_pay", "worked_short_week_assumed"] = "以{weekday}為 7 日週期起日計算，" + STORY["holiday_pay", "worked_short_week"]
+for _kind in (("regular_leave", "worked_pay"), ("holiday_pay", "worked_short_week")):
+    STORY[_kind[0], f"{_kind[1]}_assumed"] = "以{weekday}為 7 日週期起日計算，" + STORY[_kind]
+STORY |= {(rule.id, "outside_effective"): "紀錄有部分日期早於 {since}，也就是現行規定開始適用的日子；這些日子沒有一起檢查。" for rule in RULES}
 
 
 def _story(rule_id: str, finding) -> str:
-    template = STORY.get((rule_id, finding.variant))
-    if template is None and not finding.dates:
-        return t(LANG, f"rule.{rule_id}.{finding.variant}", **finding.params)
-    if template is None:
-        return f"{t(LANG, f'rule.{rule_id}.title')}：{'、'.join(fmt.day(d) for d in finding.dates)}"
-    return fill(LANG, template, finding.params)
+    return fill(LANG, STORY[rule_id, finding.variant], finding.params)
 
 
 def _or_blank(text: str) -> str:
@@ -61,7 +74,34 @@ DISPUTE = {
     Gate.BREAK_EXCEPTION: "工作是否屬輪班制或有連續性、緊急性，而可以在工作時間內另行調配休息"
                           "（勞動基準法第 35 條但書）",
 }
-OTHER_DISPUTE = "見健檢報告「需要專人判斷」一節"
+FULL_OR_PART_TIME = "申請人是全職還是部分工時，以及約定的每月正常工作時數"
+CAP_RAISED = ("對造人是否經工會同意（沒有工會的，經勞資會議同意），把每月延長工作時間的上限放寬到 54 小時"
+              "（勞動基準法第 32 條第 2 項但書）")
+QUARTER = "雙方約定的三個月起訖日期（勞動基準法施行細則第 22 條），照這個起訖日期計算是否仍超過 138 小時"
+MAKE_UP_DAY = "當天是不是例假或休息日；如果是，有沒有另外補假（勞動基準法施行細則第 23-1 條）"
+ASKS = {
+    ("minimum_wage", "part_time"): ["對造人全職勞工的每月正常工作時數。全職時數少於 {full} 小時的，按比例計算的最低工資會更高"],
+    ("minimum_wage", "part_time_hours_unknown"): [FULL_OR_PART_TIME],
+    ("minimum_wage", "full_time_roster"): [FULL_OR_PART_TIME],
+    ("minimum_wage", "partial_month"): ["約定月薪有沒有低於每月最低工資（要用完整的月份比較）"],
+    ("minimum_wage", "out_of_range"): ["這些日子適用的最低工資（或基本工資）是多少，約定工資有沒有低於它"],
+    ("monthly_overtime_cap", "over_46_with_consent"): [CAP_RAISED],
+    ("monthly_overtime_cap", "over_46_consent_unknown"): [CAP_RAISED],
+    ("quarterly_overtime_cap", "over_138"): [QUARTER],
+    ("quarterly_overtime_cap", "over_138_consent_unknown"): [CAP_RAISED, QUARTER],
+    ("rest_break", "short_break"): ["各日實際休息了幾次、每次多長，是否每繼續工作 4 小時至少休息 30 分鐘（勞動基準法第 35 條）"],
+    ("regular_leave", "worked_pay"): ["該週的例假是哪一天，是否因天災、事變或突發事件停止例假（勞動基準法第 40 條），"
+                                      "以及例假出勤的工資應否加倍發給"],
+    ("holiday_pay", "worked_short_week"): ["當日是原定上班日，還是該週的休息日或例假"],
+    ("holiday_pay", "voting_day"): ["申請人有沒有投票權，當日原本是不是工作日"],
+    ("holiday_pay", "crosses_midnight"): ["跨過午夜的班次，哪些時數算國定假日出勤、工資應否加倍發給"],
+    ("holiday_pay", "off_day"): ["當天原本有沒有排班；原本要上班、因放假沒有上班的，工資有沒有照給（勞動基準法第 39 條）", MAKE_UP_DAY],
+    ("holiday_pay", "off_day_monthly"): [MAKE_UP_DAY],
+    ("holiday_pay", "off_voting_day"): ["申請人有沒有投票權，當天原本有沒有排班"],
+    ("holiday_pay", "out_of_range"): ["這些日子有沒有國定假日，當天的出勤和工資怎麼算"],
+    **{(rule.id, "outside_effective"): ["這些日子適用當時的哪些規定，有沒有違反"] for rule in RULES},
+}
+"""What stays open when the finding itself needs a person. A finding held back by a gate asks the gate's question."""
 
 
 def _dispute_story(rule_id: str, finding) -> str:
@@ -99,7 +139,8 @@ def disputes(assessment: Assessment) -> list[str]:
     if not open_items:
         lines.append("  無。")
     for i, (rule, finding) in enumerate(open_items, 1):
-        asks = [DISPUTE.get(g, OTHER_DISPUTE) for g in finding.uncertain_gates] or [OTHER_DISPUTE]
+        asks = [DISPUTE[g] for g in finding.uncertain_gates] or [
+            fill(LANG, ask, finding.params) for ask in ASKS[rule.id, finding.variant.removesuffix("_assumed")]]
         lines.append(f"  {i}. {t(LANG, f'rule.{rule.id}.title')}（{'、'.join(c.label for c in rule.citations)}）")
         lines.append(f"     事實：{_dispute_story(rule.id, finding)}")
         lines += [f"     待確認：{ask}" for ask in dict.fromkeys(asks)]

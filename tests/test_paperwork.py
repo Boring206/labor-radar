@@ -1,11 +1,101 @@
 """附件 爭點整理: the requested amount is a floor, and the open facts are listed for the mediator."""
 
+from datetime import date, timedelta
+from itertools import pairwise
+
+import pytest
 from conftest import make, make_month, run
 
 from labor_radar import paperwork
+from labor_radar.i18n import CATALOGS
+from labor_radar.rules.core import Verdict
 
 WEEK = ("2026-10-12", "2026-10-18")
 LONG_DAY = [("2026-10-12", "08:00", "20:00", 60)]
+
+
+def _every_day(first, last, start="09:00", end="13:00", *rest, weekdays=range(7)):
+    first, last = date.fromisoformat(first), date.fromisoformat(last)
+    days = [first + timedelta(n) for n in range((last - first).days + 1)]
+    return [(str(d), start, end, *rest) for d in days if d.weekday() in weekdays]
+
+
+def _open_items(assessment):
+    """The open facts of the 爭點整理, each as its rule, its kind and the lines printed for it."""
+    lines = paperwork.disputes(assessment)
+    lines = lines[lines.index("二、尚待確認、會影響判斷的事實") + 1:]
+    starts = [i for i, line in enumerate(lines) if line.startswith("  ") and line[2].isdigit()]
+    blocks = [lines[i:j] for i, j in pairwise([*starts, len(lines)])]
+    found = assessment.findings(Verdict.NEEDS_HUMAN)
+    return [(rule.id, f.variant, block) for (rule, f), block in zip(found, blocks, strict=True)]
+
+
+# Records that between them give every kind of result the rules can put on the form.
+QUARTER = ("2026-09-01", "2026-11-30")
+QUARTER_SHIFTS = _every_day(*QUARTER, "09:00", "21:00", 60, weekdays=range(4))
+RECORDS = [
+    make(LONG_DAY, *WEEK, wage=180, relationship="contractor"),
+    make_month(2026, 11, range(5), 28590, agreed_monthly_hours=174),
+    make_month(2026, 11, range(5), 28590, agreed_monthly_hours=168),
+    make_month(2026, 11, range(5), 28590),
+    make_month(2026, 11, range(4), 18000, end="20:00", agreed_monthly_hours=120),
+    make([("2028-01-03", "09:00", "13:00")], "2028-01-03", "2028-01-09"),
+    make([], "2026-10-05", "2026-10-31", pay_basis="monthly", agreed_wage=28000),
+    make([("2026-10-12", "08:00", "22:00", 60)], *WEEK),
+    make_month(2026, 10, range(5), 36000, end="21:00"),
+    make_month(2026, 10, range(4), 36000, end="21:00"),
+    make(QUARTER_SHIFTS, *QUARTER, overtime_consent="yes"),
+    make(QUARTER_SHIFTS, *QUARTER, overtime_consent="unknown"),
+    *(make([("2026-10-12", "14:00", "23:00", 60), ("2026-10-13", start, "16:00", 60)], *WEEK, shift_system=system)
+      for start in ("05:00", "08:00") for system in ("rotating", "unknown")),
+    make([("2026-10-12", "08:00", "17:30", 30), ("2026-10-13", "08:00", "17:30")], *WEEK, shift_system="fixed"),
+    make(_every_day(*WEEK), *WEEK),
+    make(_every_day("2026-10-05", "2026-10-18"), "2026-10-05", "2026-10-18", week_starts_on="unknown"),
+    make(_every_day("2026-10-05", "2026-10-11"), "2026-10-05", "2026-10-11"),
+    make([("2026-10-10", "09:00", "13:00")], "2026-10-05", "2026-10-11"),
+    make([("2026-10-09", "22:00", "06:00")], "2026-10-05", "2026-10-11"),
+    make([("2026-10-05", "09:00", "13:00")], "2026-10-05", "2026-10-11"),
+    make_month(2026, 10, (0, 1, 2, 3, 4, 6), 36000),
+    make([("2026-11-28", "09:00", "13:00")], "2026-11-23", "2026-11-29"),
+    make([("2026-11-23", "09:00", "13:00")], "2026-11-23", "2026-11-29"),
+    make([("2015-01-05", "09:00", "13:00")], "2015-01-05", "2015-01-11"),
+]
+NEVER_ON_THE_FORM = {
+    ("minimum_wage", "pending"), ("regular_hours", "over_8"),
+    ("rest_day_pay", "week_start_varies"), ("rest_day_pay", "partial_week"),  # notes, which the form leaves out
+    ("rest_break", "outside_effective"),  # in force since 1984; no record may start before 2000
+}
+
+
+def test_every_kind_of_result_is_told_to_the_mediator_as_a_fact_and_a_question():
+    seen = set()
+    for data in RECORDS:
+        a = run(data)
+        seen |= {(rule.id, f.variant) for verdict in Verdict for rule, f in a.findings(verdict)}
+        for rule_id, variant, (heading, fact, *asks, effect) in _open_items(a):
+            title = CATALOGS["zh-TW"][f"rule.{rule_id}.title"]
+            text = "\n".join([fact, *asks])
+            assert fact.startswith("     事實：") and not fact.startswith(f"     事實：{title}："), (rule_id, variant)
+            assert asks and all(ask.startswith("     待確認：") for ask in asks), (rule_id, variant)
+            assert "健檢報告" not in text and "你" not in text and "{" not in text, (rule_id, variant)
+        assert "{" not in (paperwork.mediation_draft(a) or "")
+    kinds = {tuple(key.split(".")[1:]) for key in CATALOGS["zh-TW"] if key.startswith("rule.")}
+    assert {k for k in kinds if k[1] != "title"} - NEVER_ON_THE_FORM <= seen
+
+
+@pytest.mark.parametrize(("data", "fact", "ask"), [
+    (make(_every_day(*WEEK), *WEEK),
+     "所在之週 7 日都有出勤，沒有例假", "是否因天災、事變或突發事件停止例假"),
+    (make([("2026-09-27", "22:00", "06:00")], "2026-09-21", "2026-09-28"),
+     "有一個班次跨過午夜，碰到 2026-09-28（孔子誕辰紀念日／教師節）", "哪些時數算國定假日出勤"),
+    (make([("2026-10-19", "09:00", "13:00")], "2026-10-19", "2026-10-25"),
+     "2026-10-25（臺灣光復暨金門古寧頭大捷紀念日）是國定假日，當天沒有上班", "當天原本有沒有排班"),
+    (make_month(2026, 11, range(5), 28590, agreed_monthly_hours=168),
+     "如果是全職，每月少給 910 元", "申請人是全職還是部分工時"),
+], ids=["seven days in a row", "night shift into a holiday", "holiday off", "full-time roster"])
+def test_an_open_fact_says_what_happened_and_what_to_find_out(data, fact, ask):
+    text = "\n".join(paperwork.disputes(run(data)))
+    assert fact in text and ask in text
 
 
 def test_the_sample_draft_lists_the_rotating_shift_question_as_the_open_fact(sample):
