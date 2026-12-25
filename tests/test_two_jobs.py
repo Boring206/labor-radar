@@ -1,0 +1,237 @@
+"""One record is one employer, so a worker with two jobs gets one record per company. The form's side of that is
+static/jobs.js: which company a photo belongs to, and what each company's part of the form says. This test runs
+the script in Node, takes its photos from /api/draft and sends the records to /api/check, as the page does."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from labor_radar import web
+from labor_radar.web import app
+
+client = TestClient(app)
+SCRIPT = Path(web.__file__).parent / "static" / "jobs.js"
+SAMPLES = Path(__file__).resolve().parents[1] / "samples"
+HARNESS = r"""
+const fs = require("fs"), vm = require("vm");
+const { code, given } = JSON.parse(fs.readFileSync(0, "utf8"));
+const page = vm.createContext({ given });
+vm.runInContext(fs.readFileSync(process.argv[process.argv.length - 1], "utf8"), page);
+console.log(JSON.stringify(vm.runInContext(code, page)));
+"""
+DAYS = [f"2026-10-{day:02}" for day in (5, 6, 7, 8, 9, 12, 13, 14, 15, 16)]
+
+
+def js(code, **given):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    done = subprocess.run([node, "-e", HARNESS, str(SCRIPT)], input=json.dumps({"code": code, "given": given}),
+                          capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def photo(employer, start="17:00", end="22:00", wage=185, days=DAYS, **more):
+    """The draft of one photo. By default 10 shifts of 5 hours."""
+    read = {"document_type": "schedule", "worker_name": "阮氏模擬", "employer_name": employer, "hourly_wage": wage,
+            "shifts": [{"date": day, "start": start, "end": end, "break_minutes": 0} for day in days]} | more
+    response = client.post("/api/draft?today=2026-10-20", content=json.dumps(read))
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def tea(**more):
+    return photo("模擬手搖飲店", **more)
+
+
+def breakfast(**more):
+    return photo("模擬早餐店", "07:00", "12:00", 190, **more)
+
+
+def place(draft, form, current=0, **options):
+    """Read a draft on a form that holds these records, showing the one at `current`."""
+    return js("""
+      const after = placeDraft(given.form.map((record) => recordJob(record)), given.current, given.draft, given.options);
+      ({ ...after, form: after.jobs.map(jobRecord) })""", form=form, current=current, draft=draft, options=options)
+
+
+def read(*drafts):
+    """The records on the form after these photos, read one after another on an empty form."""
+    return js("""
+      given.drafts.reduce((form, draft) => placeDraft(form.jobs, form.current, draft),
+                          { jobs: [recordJob(BLANK_RECORD)], current: 0 }).jobs.map(jobRecord)""", drafts=drafts)
+
+
+def names(form):
+    return [record["employer"]["name"] for record in form]
+
+
+def shifts(form):
+    return [len(record["shifts"]) for record in form]
+
+
+def check(record):
+    response = client.post("/api/check?lang=zh-TW&count=false", json=record)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+# ---------- the bug: both companies in one record, at the wage of the photo read last ----------
+
+@pytest.mark.parametrize("order", [(tea, breakfast), (breakfast, tea)])
+def test_each_company_is_checked_as_if_its_photo_were_the_only_one(order):
+    form = read(*(company() for company in order))
+    assert len(form) == 2
+    together = {record["employer"]["name"]: check(record) for record in form}
+    # 50 hours at each company, against the minimum wage of 196.
+    assert {name: int(view["claim"]["shortfall"]) for name, view in together.items()} == {
+        "模擬手搖飲店": 50 * (196 - 185), "模擬早餐店": 50 * (196 - 190)}
+    for company in order:
+        [alone] = read(company())
+        assert together[alone["employer"]["name"]] == check(alone)
+
+
+def test_a_company_added_by_hand_starts_with_the_worker_and_the_period_only(sample):
+    [added] = js("[nextJob(recordJob(given.sample))].map(jobRecord)", sample=sample)
+    assert added["worker"] == sample["worker"] and added["city"] == sample["city"]
+    assert added["period"] == sample["period"]
+    assert added["employer"] == {"name": "—"} and added["employment"]["agreed_wage"] == 0
+    assert added["shifts"] == added["payslips"] == []
+    assert js("isBlank(nextJob(recordJob(given.sample)))", sample=sample)
+
+
+@pytest.mark.parametrize("typed", [{"employer_name": "模擬早餐店"}, {"agreed_wage": "190"}, {"gross_pay": "9000"},
+                                   {"rows": [{"date": "2026-10-05", "start": "", "end": "", "break_minutes": "0"}]}])
+def test_a_company_with_anything_of_its_own_is_not_blank(typed):
+    assert js("isBlank({ ...recordJob(BLANK_RECORD), ...given.typed })", typed=typed) is False
+
+
+# ---------- which company a photo belongs to ----------
+
+def test_a_photo_goes_to_its_own_company_whichever_one_is_shown():
+    more = tea(days=["2026-10-19", "2026-10-20"])
+    after = place(more, read(tea(), breakfast()), current=1)
+    assert (after["current"], shifts(after["form"])) == (0, [12, 10])
+    assert after["form"][0]["period"] == {"start": "2026-10-05", "end": "2026-10-20"}
+
+
+def test_the_same_photo_twice_lists_its_shifts_once():
+    assert shifts(read(tea(), tea())) == [10]
+    assert shifts(read(tea(), breakfast(), tea(), breakfast())) == [10, 10]
+
+
+@pytest.mark.parametrize("on_form, on_photo, companies", [
+    ("模擬手搖飲店", "模擬 手搖飲店", 1), ("模擬手搖飲店", "模擬手搖飲店（信義店）", 1),
+    ("模擬手搖飲信義店", "模擬手搖飲", 1), ("Mock Tea", "ＭＯＣＫ　ＴＥＡ", 1),
+    ("Trà Sữa Mô Phỏng", "TRA SUA MO PHONG", 1), ("模擬手搖飲店", "模擬早餐店", 2),
+    ("ร้านกิน", "ร้านกัน", 2), ("茶", "模擬茶店", 2),
+])
+def test_company_names_match_however_they_are_written(on_form, on_photo, companies):
+    first, second = photo(on_form), photo(on_photo, days=["2026-10-19"])
+    assert len(read(first, second)) == companies
+
+
+@pytest.mark.parametrize("worker, companies", [("NGUYEN THI MO", 1), ("Nguyễn Thị Mô", 1), (None, 1), ("陳模擬", 2)])
+def test_another_workers_photo_is_not_added_to_the_same_company(worker, companies):
+    first, second = tea(worker_name="Nguyễn Thị Mô"), tea(worker_name=worker, days=["2026-10-19"])
+    assert len(read(first, second)) == companies
+
+
+def test_a_photo_fills_the_blank_company_on_the_form(sample):
+    added = "[given.first, jobRecord(nextJob(recordJob(given.first)))]"
+    form = js(added, first=sample | {"worker": sample["worker"] | {"name": "阮氏模擬"}})
+    after = place(breakfast(days=["2026-11-02"]), form, current=1)
+    assert names(after["form"]) == ["好喝手搖飲三民店（虛構）", "模擬早餐店"]
+    assert after["form"][0] == form[0]
+    assert after["form"][1]["worker"] == form[0]["worker"]
+    # The period came from the other company. The photo has dates of its own.
+    assert after["form"][1]["period"] == {"start": "2026-11-02", "end": "2026-11-02"}
+
+
+def test_a_blank_company_that_is_not_shown_takes_the_other_companys_photo():
+    form = js("[given.first, jobRecord(nextJob(recordJob(given.first)))]", first=read(tea())[0])
+    after = place(breakfast(), form, current=0)
+    assert (after["current"], names(after["form"])) == (1, ["模擬手搖飲店", "模擬早餐店"])
+
+
+def test_a_photo_replaces_the_example_but_not_an_example_the_worker_changed(sample):
+    after = place(breakfast(), [sample], samples=[sample])
+    assert after["form"] == read(breakfast())
+    changed = sample | {"employment": sample["employment"] | {"agreed_wage": 186}}
+    after = place(breakfast(), [changed], samples=[sample])
+    assert names(after["form"]) == ["好喝手搖飲三民店（虛構）", "模擬早餐店"]
+    assert after["form"][0]["employment"]["agreed_wage"] == 186
+
+
+def test_the_photo_of_the_example_adds_nothing_to_the_example(sample):
+    reading = json.loads((SAMPLES / "schedule_lin_xiaomei.extracted.json").read_text(encoding="utf-8"))
+    draft = client.post("/api/draft?today=2026-10-20", content=json.dumps(reading)).json()
+    after = place(draft, [sample], samples=[sample])
+    assert shifts(after["form"]) == [len(sample["shifts"])]
+    assert after["form"][0]["worker"] == sample["worker"] and after["form"][0]["employer"] == sample["employer"]
+
+
+# ---------- when the page cannot tell, the worker can: the photo is placed again from where it was ----------
+
+@pytest.mark.parametrize("first, second", [(tea(), breakfast(employer_name=None)),
+                                           (tea(employer_name=None), breakfast())])
+def test_a_photo_that_could_be_either_joins_the_company_shown_until_the_worker_splits_it(first, second):
+    form = read(first)
+    joined = place(second, form)
+    assert (joined["rule"], shifts(joined["form"])) == ("here", [20])
+    split = place(second, form, choice="new")
+    assert split["form"] == [form[0], read(second)[0]]
+    assert split["current"] == 1
+
+
+def test_a_photo_of_another_company_can_be_joined_when_the_worker_says_it_is_the_same():
+    form = read(tea())
+    assert place(breakfast(), form)["rule"] == "new"
+    joined = place(breakfast(), form, choice="here")
+    assert (names(joined["form"]), shifts(joined["form"])) == (["模擬手搖飲店"], [20])
+
+
+def test_placing_a_photo_leaves_the_form_it_started_from_alone():
+    unchanged = """
+      const jobs = given.form.map((record) => recordJob(record)), before = JSON.stringify(jobs);
+      for (const choice of [undefined, "here", "new"]) placeDraft(jobs, 0, given.draft, { choice });
+      JSON.stringify(jobs) === before"""
+    assert js(unchanged, form=read(tea()), draft=breakfast())
+
+
+# ---------- a second photo of the same company ----------
+
+def test_a_figure_a_photo_replaces_is_named_with_both_values():
+    after = place(tea(wage=200, gross_pay=10000, days=["2026-10-19"]), read(tea(gross_pay=9250)))
+    assert after["changes"] == [{"box": "agreed_wage", "from": "185", "to": "200"},
+                                {"box": "gross_pay", "from": "9250", "to": "10000"}]
+    assert after["form"][0]["employment"]["agreed_wage"] == 200
+    assert place(tea(days=["2026-10-19"]), read(tea()))["changes"] == []
+
+
+def test_a_photo_keeps_what_the_form_knows_about_the_company(sample):
+    form = [sample | {"employer": sample["employer"] | {"name": "模擬手搖飲店"},
+                      "worker": sample["worker"] | {"name": "阮氏模擬"}}]
+    after = place(tea(days=["2026-10-19"]), form)
+    assert after["form"][0]["employer"] == form[0]["employer"] and after["form"][0]["worker"] == form[0]["worker"]
+
+
+def test_a_photo_keeps_a_row_the_worker_has_not_finished():
+    half = {"date": "2026-10-20", "start": "17:00", "end": "", "break_minutes": ""}
+    rows = js("""
+      const job = recordJob(given.record);
+      placeDraft([{ ...job, rows: [...job.rows, given.half] }], 0, given.draft).jobs[0].rows""",
+              record=read(tea())[0], half=half, draft=tea(days=["2026-10-19"]))
+    assert half in rows and len(rows) == 12
+
+
+# ---------- the page ----------
+
+def test_the_page_loads_the_companies_before_the_form_that_uses_them():
+    page = client.get("/").text
+    assert 0 < page.index('src="/static/jobs.js?v=') < page.index('src="/static/app.js?v=')

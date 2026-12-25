@@ -50,13 +50,16 @@ def test_the_assistant_tells_a_family_caregiver_the_same():
 
 # ---------- shifts of two employers in one form make a shortfall that does not exist ----------
 
-@pytest.mark.parametrize("lang, words", [("zh-TW", "一次只填一家公司的班表"), ("vi", "một công ty"),
-                                         ("id", "satu perusahaan"), ("th", "บริษัทเดียว")])
+@pytest.mark.parametrize("lang, words", [("zh-TW", "只填這一家的班"), ("vi", "của công ty này"),
+                                         ("id", "di perusahaan ini"), ("th", "ของบริษัทนี้")])
 def test_the_shift_step_asks_for_one_company_at_a_time(lang, words):
     page = TestClient(app).get("/").text
     step = page[page.index('id="shifts-card"'):page.index('id="check"')]
-    hints = [CATALOGS[lang][key] for key in re.findall(r'class="hint" data-i18n="([^"]+)"', step)]
-    assert words in " ".join(hints)
+    hints = " ".join(CATALOGS[lang][key] for key in re.findall(r'class="hint" data-i18n="([^"]+)"', step))
+    assert words in hints
+    # The hint sends a worker with a second job to a button. It must be on the page under that name.
+    assert 'data-i18n="ui.jobs.add"' in page
+    assert CATALOGS[lang]["ui.jobs.add"] in hints
 
 
 # ---------- a monthly wage pays for a holiday not worked, but one that fell on a day off is owed another day off ----------
