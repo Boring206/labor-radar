@@ -14,7 +14,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from labor_radar.i18n import t
+from labor_radar.i18n import CATALOGS, t
 from labor_radar.intake import IntakeError, ShiftIn, parse_record
 from labor_radar.model import WEEKDAYS, Answer, PayBasis, Relationship, ShiftSystem
 
@@ -24,6 +24,8 @@ MAX_SHIFTS = 200
 re-runs the engine for each answer of each open question, and at 200 shifts that takes about a second."""
 UNSET_NAME = "未提供"
 SHIFT_KEY = "shift:{date}T{start}"
+_ATTACHED = tuple(catalog["agent.attached"].partition("{")[0] for catalog in CATALOGS.values())
+_CONFIRMED = {catalog["agent.confirmed_message"] for catalog in CATALOGS.values()}
 
 
 class Source(StrEnum):
@@ -219,6 +221,8 @@ class _Strict(BaseModel):
 class Provenance(_Strict):
     source: Source
     quote: str = Field("", max_length=300)
+    employer: str = Field("", max_length=100)
+    """The employer named by the photo or message this came from, "" when it named none."""
 
 
 class Turn(_Strict):
@@ -226,6 +230,15 @@ class Turn(_Strict):
     text: str = Field(max_length=6000)
     tapped: bool = False
     """The worker tapped an option instead of typing. The app wrote the text, so nothing is quoted from it."""
+    left_out: str | None = Field(None, max_length=100)
+    """Set when this message's data was left out because it may be another job's: the employer it names, "" for none.
+    The reply asked the worker whether it is the same employer."""
+
+    @property
+    def typed(self) -> str:
+        """The worker's own words. A message the page wrote for them has none."""
+        page_wrote = self.tapped or self.text in _CONFIRMED or self.text.startswith(_ATTACHED)
+        return "" if page_wrote else self.text
 
 
 class Case(_Strict):
@@ -271,7 +284,16 @@ class Case(_Strict):
     def typed_now(self) -> str:
         """What the worker typed in the message being answered, the only words a fact may quote."""
         last = next((turn for turn in reversed(self.history) if turn.role == "user"), None)
-        return last.text if last is not None and not last.tapped else ""
+        return last.typed if last is not None else ""
+
+    def pending(self) -> tuple[Turn, list[str]] | None:
+        """The message that was left out and asked about, and what the worker typed after it. It waits for two
+        messages, because a worker may answer in one and attach the photo again in the next."""
+        messages = [turn for turn in self.history if turn.role == "user" and not turn.tapped]
+        for back in (2, 3):
+            if len(messages) >= back and messages[-back].left_out is not None:
+                return messages[-back], [turn.typed for turn in messages[1 - back:]]
+        return None
 
 
 def facts_state(case: Case) -> dict:
