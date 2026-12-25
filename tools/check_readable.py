@@ -1,4 +1,4 @@
-"""Read the big amount the way a worker sees it: a comma whatever language the phone is set to.
+"""Read the big amount the way a worker sees it: a comma whatever language the phone is set to, and the whole comma.
 
     uv run uvicorn labor_radar.web:app --port 8741
     uv run --with playwright python tools/check_readable.py --url http://127.0.0.1:8741/ --chrome <chromium path>
@@ -10,7 +10,22 @@ import sys
 from playwright.sync_api import sync_playwright
 
 PHONES = {"zh-TW": "zh-TW", "vi": "vi-VN", "id": "id-ID", "th": "th-TH"}
+WIDTHS = (1920, 360)
 AMOUNTS = "[...document.querySelectorAll('#result .owed, #result .total.big .num')].map((e) => e.textContent.match(/[\\d.,]+/)[0])"
+# The amount is painted as the background of its own box, so ink below the box's lower edge is cut off. An empty
+# inline-block stands on the baseline.
+ROOM = """() => {
+  const owed = document.querySelector("#result .owed"), style = getComputedStyle(owed);
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const below = pen.measureText(owed.firstChild.data).actualBoundingBoxDescent;
+  const foot = document.createElement("span");
+  foot.style.display = "inline-block";
+  owed.prepend(foot);
+  const baseline = foot.getBoundingClientRect().bottom;
+  foot.remove();
+  return owed.getBoundingClientRect().bottom - baseline - below;
+}"""
 
 
 def main() -> int:
@@ -38,6 +53,10 @@ def main() -> int:
             page.wait_for_selector("#result .owed")
             amounts = page.evaluate(AMOUNTS)
             expect(f"{lang} on a {phone} phone: 1,856 everywhere", amounts == ["1,856"] * 2, amounts)
+            for width in WIDTHS:
+                page.set_viewport_size({"width": width, "height": 900})
+                room = page.evaluate(ROOM)
+                expect(f"{lang} at {width}px: the comma is whole", room >= 0, f"{-room:.1f}px cut off")
             page.close()
         browser.close()
     print(f"{failed} failed" if failed else "all passed")

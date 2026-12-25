@@ -289,7 +289,8 @@ input[aria-invalid=true] { border-color: var(--red); box-shadow: 0 0 0 3px var(-
 .result-hero > * { position: relative; z-index: 1; }
 .result-hero .owed-label { margin: .8rem 0 0; color: var(--muted); font-weight: 700; }
 .result-hero .owed {
-  margin: 0; font-size: clamp(3.4rem, 9vw, 6rem); line-height: 1.1; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+  /* The gradient is the ink, so the box has to reach below the comma. */
+  margin: 0 0 -.15em; padding-bottom: .15em; font-size: clamp(3.4rem, 9vw, 6rem); line-height: 1.1; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.02em;
   background: linear-gradient(120deg, #c4504a, var(--red) 60%, #8f2c2c); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .result-hero .owed small { font-size: .32em; margin-left: .35rem; -webkit-text-fill-color: var(--ink); color: var(--ink); letter-spacing: 0; }
