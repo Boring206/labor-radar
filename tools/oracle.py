@@ -2,7 +2,8 @@
 
 It shares no code with labor_radar. It reads the raw JSON a user would send, so a mistake in the intake, in the
 engine or in a rule shows up as a difference. When this file was written, labor_radar/engine.py and the modules under
-labor_radar/rules had not been opened. tools/oracle_diff.py compares the two.
+labor_radar/rules had not been opened. The part for fewer than 174 agreed hours was added later, with those modules
+already read. tools/oracle_diff.py compares the two.
 
 Money and hours are Fractions. Nothing is rounded here.
 
@@ -165,16 +166,25 @@ def hourly_rate(record: Record, day: date) -> F:
 
     最低工資法 5: 其議定之工資低於最低工資者，以本法所定之最低工資為其工資數額.
     Monthly pay: 勞動部常見問答 7119, 月薪 ÷ 30 ÷ 8.
-    Part-time monthly pay has no official formula, so it is left to `part_time_monthly`.
+    Monthly pay for fewer than 174 agreed hours has no official formula. The rate is taken over from
+    tools/sources_extra.md, 引擎的計算慣例 5: the salary spread over those hours, with no floor. So the rate itself is not
+    checked a second time, only the hours it is paid for.
     """
     monthly, hourly = MINIMUM[day.year]
     if record.hourly:
         return max(record.wage, F(hourly))
+    if part_time_monthly(record):
+        return record.wage / record.monthly_hours
     return max(record.wage, F(monthly)) / 240
 
 
 def part_time_monthly(record: Record) -> bool:
     return not record.hourly and record.monthly_hours is not None and record.monthly_hours < FULL_TIME_MONTHLY_HOURS
+
+
+def one_day(record: Record) -> F:
+    """一日工資 of a monthly salary, 月薪 ÷ 30, in hours of `hourly_rate`."""
+    return record.monthly_hours / 30 if part_time_monthly(record) else F(8)
 
 
 # What is owed for one day on top of the flat pay. "Flat" is what an employer who only knows the agreed wage pays:
@@ -219,7 +229,7 @@ def holiday_extra(record: Record, hours: F) -> F:
     """
     if not hours:
         return F(0)
-    return (min(hours, F(8)) if record.hourly else F(8)) + overtime_extra(record, hours)
+    return (min(hours, F(8)) if record.hourly else one_day(record)) + overtime_extra(record, hours)
 
 
 def leave_day_extra(record: Record, hours: F) -> F:
@@ -241,7 +251,10 @@ class Opinion:
     leave: F = F(0)
     holiday: F = F(0)
     possible: F = F(0)
-    """Pay for the regular leave day, for a holiday that may have been the rest day, and for a voting day."""
+    """Pay for the regular leave day, for a holiday that may have been the rest day and for a voting day, and the
+    monthly minimum wage when the record does not settle that the job is full time."""
+    possible_minimum: F = F(0)
+    """The minimum wage in `possible`."""
     entitled: F = F(0)
     """Everything certainly due for the period, base pay included."""
     flat: F = F(0)
@@ -313,12 +326,40 @@ def _roles(record: Record, week: list[Day]) -> dict[date, str]:
     return {rest.date: "rest", leave.date: "leave"}
 
 
+def _monthly_minimum(record: Record, roles: dict[date, str], start: int) -> tuple[F, F]:
+    """(owed for certain, owed only if a fact the roster does not show is confirmed) to reach the monthly minimum wage.
+
+    常見問答 7160: 所稱最低工資係以法定正常工作時間每週40小時之上限為計算基礎 ... ÷12個月=174小時.
+    注意事項 陸、二(一): 按月計酬者，不得低於按工作時間比例計算之每月基本工資.
+    174 hours settle it. With fewer hours, or none agreed, the proportional amount is what a part-time job is owed, and
+    the record does not say that the job is part time. One week of 40 normal hours reaches the limit that the full
+    amount is counted from, so then the whole gap may be owed. Agreed hours that already leave a proportional gap keep it.
+    """
+    certain = possible = F(0)
+    for year, month in _months(record):
+        minimum = F(MINIMUM[year][0])
+        gap = max(F(0), minimum - record.wage)
+        weeks = [
+            sum((min(d.hours, F(8)) for d in week
+                 if (d.date.year, d.date.month) == (year, month) and d.date not in roles), F(0))
+            for week in _split_weeks(record, start)
+        ]
+        hours = sum(weeks, F(0)) if record.monthly_hours is None else record.monthly_hours
+        if hours >= FULL_TIME_MONTHLY_HOURS:
+            certain += gap
+            continue
+        proportional = max(F(0), minimum * hours / FULL_TIME_MONTHLY_HOURS - record.wage)
+        full_time = gap if max(weeks, default=F(0)) >= 40 else F(0)
+        possible += (full_time or proportional) if record.monthly_hours is None else (proportional or full_time)
+    return certain, possible
+
+
 def judge(raw: dict) -> Opinion:
     record = Record.from_json(raw)
     out = Opinion()
 
     starts = range(7) if record.week_start is None else (record.week_start,)
-    plans, claims = {}, {}
+    plans, claims, minimums = {}, {}, {}
     for start in starts:
         roles, short = {}, set()
         for week in _split_weeks(record, start):
@@ -327,7 +368,9 @@ def judge(raw: dict) -> Opinion:
             short |= _unsettled_holidays(record, week, found)
         parts = [_day_claim(record, d, roles.get(d.date), d.date in short) for d in record.days]
         plans[start] = roles, short
-        claims[start] = sum((c for c, _ in parts), F(0)), sum((p for _, p in parts), F(0))
+        minimums[start] = (F(0), F(0)) if record.hourly else _monthly_minimum(record, roles, start)
+        certain, possible = minimums[start]
+        claims[start] = sum((c for c, _ in parts), certain), sum((p for _, p in parts), possible)
         out.by_start[start] = (
             sum((rest_day_extra(record, d.hours) * hourly_rate(record, d.date)
                  for d in record.days if roles.get(d.date) == "rest"), F(0)),
@@ -361,9 +404,8 @@ def judge(raw: dict) -> Opinion:
             out.flat += agreed * day.hours
             out.minimum += due - agreed * day.hours
     else:
-        for year, month in _months(record):
-            out.flat += record.wage
-            out.minimum += max(F(0), F(MINIMUM[year][0]) - record.wage)
+        out.flat = record.wage * len(_months(record))
+        out.minimum, out.possible_minimum = minimums[chosen]
     out.entitled = out.flat + out.minimum + out.overtime + out.rest + out.holiday
 
     out.facts = _facts(record, out)
