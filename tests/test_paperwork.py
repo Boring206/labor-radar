@@ -169,3 +169,12 @@ def test_a_settled_record_with_nothing_open_has_no_appendix():
     a = run(make([("2026-10-12", "09:00", "17:00", 60)], *WEEK, wage=200, payslip=1400, week_starts_on="monday"))
     assert paperwork.disputes(a) == []
     assert "附件　爭點整理" not in paperwork.mediation_draft(a)
+
+
+@pytest.mark.parametrize("typed, printed", [
+    ("Đài Bắc", "臺北市（Đài Bắc）"), (" Taoyuan ", "桃園市（Taoyuan）"), ("台北市", "台北市"), ("高雄", "高雄"),
+    ("Hsinchu", "Hsinchu"), ("", "＿＿＿＿"),
+])
+def test_a_workplace_typed_in_another_language_is_printed_in_chinese_too(typed, printed):
+    form = paperwork.mediation_draft(run({**make(LONG_DAY, *WEEK), "city": typed}))
+    assert f"勞務提供地：{printed}\n" in form

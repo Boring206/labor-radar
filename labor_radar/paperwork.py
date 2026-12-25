@@ -5,7 +5,7 @@ Fields follow 高雄市政府勞工局「勞資爭議調解申請書」115.10.29
 
 from dataclasses import replace
 
-from labor_radar import fmt
+from labor_radar import fmt, referrals
 from labor_radar.engine import Assessment
 from labor_radar.i18n import fill, t
 from labor_radar.model import PayBasis
@@ -60,6 +60,14 @@ STORY |= {(rule.id, "outside_effective"): "紀錄有部分日期早於 {since}�
 
 def _story(rule_id: str, finding) -> str:
     return fill(LANG, STORY[rule_id, finding.variant], finding.params)
+
+
+def _workplace(typed: str) -> str:
+    """The mediator reads Chinese. What the worker typed stays beside it, so the worker can check it."""
+    city = referrals.city_name(typed)
+    if not city or city[0] in typed.replace("台", "臺"):
+        return _or_blank(typed)
+    return f"{city}（{typed.strip()}）"
 
 
 def _or_blank(text: str) -> str:
@@ -223,7 +231,7 @@ def mediation_draft(assessment: Assessment) -> str | None:
         "三、爭議概況",
         f"  爭議發生時間：{fmt.day(record.period.start)} 至 {fmt.day(record.period.end)}",
         "  爭議總人數：1 人",
-        f"  勞務提供地：{_or_blank(record.city)}",
+        f"  勞務提供地：{_workplace(record.city)}",
         f"  勞動契約存續期間：{BLANK} 至 {BLANK}　□在職中",
         f"  雙方約定工資：{wage_label} {fmt.money(e.agreed_wage)} 元",
         "",

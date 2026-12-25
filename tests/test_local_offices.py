@@ -41,7 +41,40 @@ def test_a_city_typed_without_its_suffix_or_with_台_finds_the_same_office(typed
     assert referrals.local_office(typed) == referrals.local_office(city)
 
 
-@pytest.mark.parametrize("typed", ["", "火星市", "新竹", "嘉義", "Taipei"])
+# The places of CITIES in the same order. Hsinchu and Chiayi are each a city and a county, so those need the word.
+NAMES = {
+    "en": "Taipei, New Taipei, Taoyuan, Taichung, Tainan, Kaohsiung, Keelung, Hsinchu City, Chiayi City, "
+          "Hsinchu County, Miaoli, Changhua, Nantou, Yunlin, Chiayi County, Pingtung, Yilan, Hualien, Taitung, "
+          "Penghu, Kinmen, Lienchiang",
+    "id": "Kota Taipei, Kota Taipei Baru, Kota Taoyuan, Kota Taichung, Kota Tainan, Kota Kaohsiung, Kota Keelung, "
+          "Kota Hsinchu, Kota Chiayi, Kabupaten Hsinchu, Kabupaten Miaoli, Kabupaten Changhua, Kabupaten Nantou, "
+          "Kabupaten Yunlin, Kabupaten Chiayi, Kabupaten Pingtung, Kabupaten Yilan, Kabupaten Hualien, "
+          "Kabupaten Taitung, Kabupaten Penghu, Kabupaten Kinmen, Kabupaten Lienchiang",
+    "vi": "Đài Bắc, Tân Bắc, Đào Viên, Đài Trung, Đài Nam, Cao Hùng, Cơ Long, Thành phố Tân Trúc, "
+          "Thành phố Gia Nghĩa, Huyện Tân Trúc, Miêu Lật, Chương Hóa, Nam Đầu, Vân Lâm, Huyện Gia Nghĩa, Bình Đông, "
+          "Nghi Lan, Hoa Liên, Đài Đông, Bành Hồ, Kim Môn, Liên Giang",
+    "th": "ไทเป, นิวไทเป, เถาหยวน, ไถจง, ไถหนาน, เกาสง, จีหลง, นครซินจู๋, นครเจียอี้, เทศมณฑลซินจู๋, เหมียวลี่, จางฮว่า, "
+          "หนานโถว, หยุนหลิน, เทศมณฑลเจียอี้, ผิงตง, อี๋หลาน, ฮวาเหลียน, ไถตง, เผิงหู, จินเหมิน, เหลียนเจียง",
+}
+
+
+@pytest.mark.parametrize("lang", NAMES)
+def test_every_place_is_found_by_the_name_a_foreign_worker_types(lang):
+    found = [referrals.local_office(name) for name in NAMES[lang].split(", ")]
+    assert found == [referrals.local_office(city) for city in CITIES]
+
+
+@pytest.mark.parametrize("typed, city", [
+    (" TAIPEI ", "臺北市"), ("ＴＡＩＰＥＩ", "臺北市"), ("taipei city", "臺北市"), ("dai bac", "臺北市"), ("TP. Đài Bắc", "臺北市"),
+    ("New Taipei City", "新北市"), ("taipei baru", "新北市"), ("Tân Trúc (huyện)", "新竹縣"), ("chiayi county", "嘉義縣"),
+])
+def test_capitals_accents_and_the_word_for_city_do_not_matter(typed, city):
+    assert referrals.local_office(typed) == referrals.local_office(city)
+
+
+@pytest.mark.parametrize("typed", [
+    "", "火星市", "新竹", "嘉義", "Hsinchu", "Chiayi", "Tân Trúc", "Gia Nghĩa", "ซินจู๋", "เจียอี้", "Taipei County", "Hanoi",
+])
 def test_a_place_that_is_unknown_or_ambiguous_gets_the_national_list(typed):
     # 新竹 and 嘉義 are each both a city and a county with different offices, so the worker must say which.
     assert referrals.local_office(typed) is None
