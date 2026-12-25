@@ -24,6 +24,7 @@ vm.runInContext(fs.readFileSync(process.argv[process.argv.length - 1], "utf8"), 
 console.log(JSON.stringify(vm.runInContext(code, page)));
 """
 DAYS = [f"2026-10-{day:02}" for day in (5, 6, 7, 8, 9, 12, 13, 14, 15, 16)]
+NOVEMBER_DAYS = [f"2026-11-{day:02}" for day in (2, 3, 4, 5, 6, 9, 10, 11, 12, 13)]
 
 
 def js(code, **given):
@@ -229,9 +230,10 @@ def test_a_photo_without_a_new_shift_stays_with_the_company_shown_whatever_its_w
 
 # ---------- when the page cannot tell, the worker can: the photo is placed again from where it was ----------
 
-@pytest.mark.parametrize("first, second", [(tea(), breakfast(employer_name=None, hourly_wage=185)),
-                                           (tea(employer_name=None), breakfast(hourly_wage=185)),
-                                           (tea(), breakfast(employer_name=None, hourly_wage=None))])
+@pytest.mark.parametrize("first, second", [
+    (tea(), breakfast(employer_name=None, hourly_wage=185, days=NOVEMBER_DAYS)),
+    (tea(employer_name=None), breakfast(hourly_wage=185, days=NOVEMBER_DAYS)),
+    (tea(), breakfast(employer_name=None, hourly_wage=None, days=NOVEMBER_DAYS))])
 def test_a_photo_that_could_be_either_joins_the_company_shown_until_the_worker_splits_it(first, second):
     form = read(first)
     joined = place(second, form)
@@ -254,6 +256,37 @@ def test_placing_a_photo_leaves_the_form_it_started_from_alone():
       for (const choice of [undefined, "here", "new"]) placeDraft(jobs, 0, given.draft, { choice });
       JSON.stringify(jobs) === before"""
     assert js(unchanged, form=read(tea()), draft=breakfast())
+
+
+@pytest.mark.parametrize("wage", [185, 190])
+@pytest.mark.parametrize("named_first", [True, False])
+def test_other_hours_on_the_same_days_are_another_company_even_at_the_same_wage(wage, named_first):
+    named, unnamed = tea(wage=wage), breakfast(employer_name=None, hourly_wage=wage)
+    first, second = (named, unnamed) if named_first else (unnamed, named)
+    after = place(second, read(first))
+    # The wage is the same, so the page must not name it as the reason.
+    assert (after["rule"], after["near"], after["current"]) == ("day", 0, 1)
+    assert [short(record) for record in after["form"]] == [50 * (196 - wage)] * 2
+    assert shifts(place(second, read(first), choice="here")["form"]) == [20]
+
+
+def test_a_shift_on_both_sides_makes_them_one_company():
+    # Nobody works in two places at once, so one more shift on such a day is a further shift of the same company.
+    both = tea(days=[])["shifts"] + tea()["shifts"] + breakfast(days=DAYS[:1])["shifts"]
+    after = place(tea(employer_name=None) | {"shifts": both}, read(tea()))
+    assert (after["rule"], shifts(after["form"])) == ("here", [11])
+
+
+@pytest.mark.parametrize(("typed", "printed"), [(("09:00", "18:00"), ("09:00", "18:30")),
+                                                (("22:00", "06:00"), ("23:00", "07:00"))])
+def test_hours_that_overlap_count_once_when_the_worker_says_it_is_one_company(typed, printed):
+    form = read(photo(None, *typed, days=DAYS[:5]))
+    after = place(tea(start=printed[0], end=printed[1], days=DAYS[:5]), form)
+    assert after["rule"] == "day" and shifts(after["form"]) == [5, 5]
+    joined = place(tea(start=printed[0], end=printed[1], days=DAYS[:5]), form, choice="here")
+    assert [(shift["date"], shift["start"], shift["end"]) for shift in joined["form"][0]["shifts"]] == [
+        (day, *printed) for day in DAYS[:5]]
+    assert joined["changes"] == [{"box": "shifts", "count": 5}]
 
 
 def test_a_company_named_by_hand_takes_the_dates_of_its_first_photo():
@@ -372,9 +405,6 @@ def test_a_payslip_that_prints_no_dates_never_replaces_another_in_silence(first,
 
 
 # ---------- a payslip for dates without a shift ----------
-
-NOVEMBER_DAYS = [f"2026-11-{day:02}" for day in (2, 3, 4, 5, 6, 9, 10, 11, 12, 13)]
-
 
 def sent(*drafts, typed=()):
     """What a check sends for each company after these photos, and which payslips stay out of it."""

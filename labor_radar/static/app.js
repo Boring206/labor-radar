@@ -606,7 +606,7 @@ async function translateResult() {
 // What the page says about where a photo went, and what the worker can answer.
 const PLACED = { here: ["placed_here", "another"], alike: ["placed_here", "another"], same: ["placed_here"],
   new: ["placed_new", "same"], worker: ["placed_worker", "same"], wage: ["placed_wage", "same"],
-  sample: ["sample_replaced"] };
+  day: ["placed_day", "same"], sample: ["sample_replaced"] };
 const PLACED_LABELS = { pay_basis: "ui.pay_basis", agreed_wage: "ui.agreed_wage", gross_pay: "ui.paid_total" };
 let placed = null;  // where the last photo went, and the form as it was before it
 
@@ -630,9 +630,10 @@ function renderPlaced() {
   const { draft, rule, near, changes, settled } = placed;
   const [says, answer] = PLACED[rule] ?? [];
   const value = (box, text) => (box === "pay_basis" ? tr(`ui.pay_basis.${text}`) : text);
-  const lines = changes.map(({ box, from, to, read, undated }) => tr(
-    undated ? "ui.jobs.undated" : read ? "ui.jobs.added_up" : "ui.jobs.changed",
-    { label: tr(PLACED_LABELS[box]), old: value(box, from), new: value(box, to), read }));
+  const lines = changes.map(({ box, from, to, read, undated, count }) => (count
+    ? tr("ui.jobs.shifts_replaced", { n: count })
+    : tr(undated ? "ui.jobs.undated" : read ? "ui.jobs.added_up" : "ui.jobs.changed",
+      { label: tr(PLACED_LABELS[box]), old: value(box, from), new: value(box, to), read })));
   if (says && (rule !== "same" || jobs.length > 1)) {
     lines.unshift(tr(`ui.jobs.${says}`, { company: aboutJob(near) || employerName(near) || jobLabel(near) }));
   }

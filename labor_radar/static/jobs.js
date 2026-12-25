@@ -16,6 +16,12 @@ const safeJson = (text) => { try { return JSON.parse(text); } catch { return nul
 const shiftAsTyped = ({ date, start, end, break_minutes }) => ({ date: String(date ?? ""),
   start: String(start ?? "").slice(0, 5), end: String(end ?? "").slice(0, 5), break_minutes: String(break_minutes ?? 0) });
 const shiftKey = (shift) => `${shift.date} ${shift.start} ${shift.end}`;
+// A shift that ends before it starts runs into the next day. A time still missing overlaps nothing.
+const hoursOf = ({ date, start, end }) => {
+  const [from, to] = [start, end].map((time) => Date.parse(`${date}T${time}Z`));
+  return { from, to: to > from ? to : to + 86400000 };
+};
+const overlap = (a, b) => hoursOf(a).from < hoursOf(b).to && hoursOf(b).from < hoursOf(a).to;
 const paidIn = (slips) => slips.reduce((sum, slip) => sum + Number(slip.gross_pay), 0);
 
 // `job` answers what the record leaves out.
@@ -180,17 +186,21 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   const near = match ?? (plain(here.employer_name) ? namesake ?? current : current);
 
   const untouched = (sample) => JSON.stringify(jobRecord(here)) === JSON.stringify(jobRecord(recordJob(sample, here)));
-  const listed = new Set(here.rows.map(shiftKey));
-  const addsShifts = draft.shifts.some((shift) => !listed.has(shiftKey(shiftAsTyped(shift))));
+  const read = draft.shifts.map(shiftAsTyped);
+  const lists = (rows, shift) => rows.some((row) => shiftKey(row) === shiftKey(shift));
+  const addsShifts = read.some((shift) => !lists(here.rows, shift));
   const isNews = plain(draft.employer_name) || addsShifts;
   // A company has one wage: with these shifts added, the ones already listed would be paid at the wage on the photo.
   const otherWage = addsShifts && jobRecord(here).shifts.length > 0
     && replaced(here, addDraft(here, draft), draft).some(({ box }) => box !== "gross_pay");
+  // Other hours on a day that is listed already. A photo that repeats a shift is of the same schedule.
+  const otherHours = !read.some((shift) => lists(here.rows, shift))
+    && jobRecord(here).shifts.some(({ date }) => read.some((shift) => shift.date === date));
   const firstRule = () => {
     if (match !== undefined) return exact === undefined ? "alike" : "same";
     if (isBlank(here)) return "blank";
     if (isNews && samples.some(untouched)) return "sample";
-    if (!plain(draft.employer_name) || !plain(here.employer_name)) return otherWage ? "wage" : "here";
+    if (!plain(draft.employer_name) || !plain(here.employer_name)) return otherWage ? "wage" : otherHours ? "day" : "here";
     return namesake === undefined ? "new" : "worker";
   };
   const rule = choice ?? firstRule();
@@ -198,7 +208,7 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   const joins = ["same", "alike", "here"].includes(rule);
   let at = joins ? near : current;
   let into = rule === "sample" ? recordJob(BLANK_RECORD) : jobs[at];
-  if (["new", "worker", "wage"].includes(rule)) {
+  if (["new", "worker", "wage", "day"].includes(rule)) {
     const empty = jobs.findIndex((job, n) => n !== near && isBlank(job));
     at = empty < 0 ? jobs.length : empty;
     into = jobs[empty] ?? nextJob(jobs[near]);
@@ -209,7 +219,13 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   const carried = jobs.some((job, n) => n !== at && job.period_start === into.period_start
     && job.period_end === into.period_end);
   if (unused && carried && draftDates(draft).length) into = { ...into, period_start: "", period_end: "" };
+  // Once the worker says that it is one company, the hours on the photo take the place of the ones that they overlap.
+  const twice = joins && choice !== undefined
+    ? into.rows.filter((row) => !lists(read, row) && read.some((shift) => overlap(row, shift))) : [];
+  if (twice.length) into = { ...into, rows: into.rows.filter((row) => !twice.includes(row)) };
   const after = [...jobs];
   after[at] = addDraft(into, draft);
-  return { jobs: after, current: at, near, rule, changes: joins ? replaced(jobs[at], after[at], draft) : [] };
+  const changes = joins ? replaced(jobs[at], after[at], draft) : [];
+  if (twice.length) changes.push({ box: "shifts", count: twice.length });
+  return { jobs: after, current: at, near, rule, changes };
 }

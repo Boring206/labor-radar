@@ -102,6 +102,8 @@
   "ui.jobs.changed": "\"{label}\" trước đó là {old}, trong ảnh này là {new}. Hiện đang tính theo {new}, vui lòng kiểm tra lại số nào đúng.",
   "ui.jobs.added_up": "\"{label}\" trước đó là {old}, trong ảnh này là {read}. Các phiếu lương của những thời gian khác nhau được cộng lại. Hiện đang tính theo {new}, vui lòng kiểm tra lại có đúng không.",
   "ui.jobs.undated": "\"{label}\" trước đó là {old}, trong ảnh này là {new}. Phiếu lương thiếu ngày nên không biết có phải cùng một tháng hay không. Hiện đang tính theo {new}. Nếu là các tháng khác nhau, vui lòng cộng số tiền lại rồi nhập.",
+  "ui.jobs.placed_day": "\"{company}\" đã có ca làm vào giờ khác trong cùng ngày, nên đã mở thêm một công ty và tính riêng.",
+  "ui.jobs.shifts_replaced": "Có {n} ca trùng giờ với ca trong ảnh, đã đổi theo giờ trong ảnh. Vui lòng kiểm tra lại.",
   "ui.jobs.left_out": "Phiếu lương từ {start} đến {end} ({amount} Đài tệ) không có ca làm tương ứng, nên lần này không được tính vào. Khi bạn điền ca làm của thời gian đó, phiếu lương này sẽ được tính.",
   "ui.shift.hint": "Nếu giờ tan ca sớm hơn giờ vào ca, nghĩa là ca làm qua nửa đêm và tính sang ngày hôm sau.",
   "ui.paid_total": "Tổng lương phải trả ghi trên phiếu lương trong thời gian này (trước khi trừ bảo hiểm lao động và bảo hiểm y tế)",
