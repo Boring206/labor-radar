@@ -9,9 +9,10 @@ from labor_radar.agent.case import Case, facts_state, get_path, put_path, with_t
 from labor_radar.agent.llm import ScriptedLLM, Step
 from labor_radar.agent.loop import run_turn
 from labor_radar.agent.tools import Attachment, Ctx
-from labor_radar.i18n import CATALOGS
+from labor_radar.i18n import CATALOGS, t
 
 WEEK = [f"2026-10-{d}" for d in range(12, 17)]
+NEXT_MONTH = [f"2026-11-{d:02}" for d in range(9, 14)]
 PHOTO = Attachment(b"x", "image/png")
 ANSWERS = {
     "employment.relationship": "employee", "employment.domestic_worker": False,
@@ -21,14 +22,24 @@ ANSWERS = {
 }
 
 
-def schedule(employer, wage, start, end):
+def schedule(employer, wage, start, end, days=WEEK):
     return extraction.Draft.model_validate({
         "document_type": "schedule", "employer_name": employer, "hourly_wage": wage, "unreadable": [],
-        "shifts": [{"date": day, "start": start, "end": end} for day in WEEK]})
+        "shifts": [{"date": day, "start": start, "end": end} for day in days]})
+
+
+def shifts(start, end, days=WEEK):
+    return [{"date": day, "start": start, "end": end, "break_minutes": 0} for day in days]
 
 
 BREAKFAST = schedule("晨光早餐店", 200, "06:00", "14:00")
 STORE = schedule("夜貓超商", 230, "18:00", "23:00")
+FIRST = "時薪 200 元，10/12 到 10/16 每天 06:00 到 14:00"
+FIRST_FACTS = {"employment.pay_basis": "hourly", "employment.agreed_wage": 200, "shifts": shifts("06:00", "14:00")}
+WAGE, SHIFTS = {"employment.agreed_wage": 230}, {"shifts": shifts("18:00", "23:00")}
+SECOND = "夜貓超商時薪 230 元，10/12 到 10/16 每天 18:00 到 23:00"
+SECOND_FACTS = {"employer.name": "夜貓超商", **WAGE, **SHIFTS}
+ANOTHER = "我還有另一份工作，時薪 230，10/12 到 10/16 每天 18:00 到 23:00"
 
 
 def read(monkeypatch, case, photo, text="這是班表", lang="zh-TW", **args):
@@ -36,16 +47,23 @@ def read(monkeypatch, case, photo, text="這是班表", lang="zh-TW", **args):
     return tools.call(with_turn(case, "user", text), "read_document", args, Ctx(lang=lang, attachment=PHOTO))
 
 
-def turn(monkeypatch, case, photo, text, *steps):
+def turn(monkeypatch, case, photo, text, *steps, lang="zh-TW"):
     reads = []
     monkeypatch.setattr(extraction, "extract", lambda data, mime, today: reads.append(data) or photo)
     llm = ScriptedLLM(steps)
-    return run_turn(case, text, llm, "zh-TW", PHOTO), llm, reads
+    return run_turn(case, text, llm, lang, PHOTO if photo else None), llm, reads
 
 
-def say(case, text, facts, **args):
-    facts = [{"path": path, "value": value, "quote": text} for path, value in facts.items()]
-    return tools.call(with_turn(case, "user", text), "set_facts", {"facts": facts, **args}, Ctx(lang="zh-TW"))
+def facts(text, values):
+    return [{"path": path, "value": value, "quote": text} for path, value in values.items()]
+
+
+def say(case, text, *calls, quoted=None, **args):
+    """One message, whose facts the model may send in more than one call."""
+    case, ctx, result = with_turn(case, "user", text), Ctx(lang="zh-TW"), None
+    for values in calls:
+        case, result = tools.call(case, "set_facts", {"facts": facts(quoted or text, values), **args}, ctx)
+    return case, result
 
 
 def claim(case):
@@ -56,9 +74,19 @@ def claim(case):
     return view["claim"]
 
 
+def assert_left_out(first, case, result):
+    assert result["ask_worker"] and facts_state(case) == facts_state(first)
+    assert claim(case)["required"] == "8,000" and len(case.draft["shifts"]) == 5
+
+
 @pytest.fixture
 def breakfast(monkeypatch):
     return read(monkeypatch, Case(), BREAKFAST)[0]
+
+
+@pytest.fixture
+def nameless():
+    return say(Case(), FIRST, FIRST_FACTS)[0]
 
 
 # ---------- photos from two employers ----------
@@ -108,28 +136,12 @@ def test_two_spellings_of_one_employer_go_into_one_check(monkeypatch, first, sec
     assert len(case.draft["shifts"]) == 10 and "ask_worker" not in result
 
 
-def test_the_worker_can_say_that_two_names_are_one_employer(monkeypatch, breakfast):
-    result, _, reads = turn(monkeypatch, breakfast, STORE, "這兩張是同一家，只是招牌名稱不同",
-                            Step.calling(("read_document", {"same_employer_quote": "這兩張是同一家"})),
-                            Step.saying("好，都記下來了。"))
-    assert len(result.case.draft["shifts"]) == 10
-    assert get_path(result.case.draft, "employer.name") == "晨光早餐店"
-    assert len(reads) == 1
-
-
 def test_the_model_cannot_decide_by_itself_that_two_names_are_one_employer(monkeypatch, breakfast):
     case, result = read(monkeypatch, breakfast, STORE, same_employer_quote="這兩張是同一家")
     assert "error" in result and facts_state(case) == facts_state(breakfast)
 
 
 # ---------- stored, but the worker has to be asked ----------
-
-def test_a_photo_that_names_no_employer_is_stored_and_the_worker_is_asked_about_it(monkeypatch, breakfast):
-    nameless = schedule(None, None, "18:00", "23:00")
-    case, result = read(monkeypatch, breakfast, nameless)
-    assert len(case.draft["shifts"]) == 10 and "晨光早餐店" in result["ask_worker"][0]
-    assert "ask_worker" not in read(monkeypatch, Case(), nameless)[1]
-
 
 def test_another_wage_from_the_same_employer_is_stored_and_the_worker_is_asked_about_it(monkeypatch, breakfast):
     case, result = read(monkeypatch, breakfast, schedule("晨光早餐店", 210, "18:00", "23:00"))
@@ -147,10 +159,11 @@ def test_a_second_job_the_worker_types_does_not_change_the_first(breakfast):
 
 def test_the_worker_can_correct_the_employers_name(breakfast):
     text = "店名錯了，是辰光早餐店"
-    refused, _ = say(breakfast, text, {"employer.name": "辰光早餐店"})
-    corrected, _ = say(breakfast, text, {"employer.name": "辰光早餐店"}, same_employer_quote="店名錯了")
+    asked, _ = say(breakfast, text, {"employer.name": "辰光早餐店"}, same_employer_quote="店名錯了")
+    corrected, _ = say(asked, "對，同一家，只是店名打錯", {"employer.name": "辰光早餐店"}, quoted=text,
+                       same_employer_quote="同一家")
     longer, _ = say(breakfast, "全名是晨光早餐店信義店", {"employer.name": "晨光早餐店信義店"})
-    assert [get_path(c.draft, "employer.name") for c in (refused, corrected, longer)] == [
+    assert [get_path(c.draft, "employer.name") for c in (asked, corrected, longer)] == [
         "晨光早餐店", "辰光早餐店", "晨光早餐店信義店"]
     assert corrected.draft["shifts"] == breakfast.draft["shifts"]
 
@@ -159,3 +172,182 @@ def test_the_employer_can_change_while_no_shift_or_wage_is_stored():
     case, _ = say(Case(), "我在晨光早餐店上班", {"employer.name": "晨光早餐店"})
     case, _ = say(case, "不對，是夜貓超商", {"employer.name": "夜貓超商"})
     assert get_path(case.draft, "employer.name") == "夜貓超商"
+
+
+# ---------- data that names no employer ----------
+
+def test_a_second_job_typed_with_its_name_does_not_join_a_first_one_typed_without(nameless):
+    assert_left_out(nameless, *say(nameless, SECOND, SECOND_FACTS))
+
+
+def test_a_photo_does_not_join_a_first_job_typed_without_a_name(monkeypatch, nameless):
+    assert_left_out(nameless, *read(monkeypatch, nameless, STORE))
+
+
+@pytest.mark.parametrize("first", ["breakfast", "nameless"])
+@pytest.mark.parametrize("calls", [({**WAGE, **SHIFTS},), (WAGE, SHIFTS), (SHIFTS, WAGE)])
+def test_a_second_job_typed_without_a_name_does_not_join_the_first(request, first, calls):
+    first = request.getfixturevalue(first)
+    assert_left_out(first, *say(first, ANOTHER, *calls))
+
+
+def test_a_photo_that_names_no_employer_does_not_join_one_that_does(monkeypatch, breakfast):
+    assert_left_out(breakfast, *read(monkeypatch, breakfast, schedule(None, None, "18:00", "23:00")))
+
+
+def test_two_photos_that_name_no_employer_are_added_and_asked_about_unless_the_wages_differ(monkeypatch):
+    first, _ = read(monkeypatch, Case(), schedule(None, 200, "06:00", "14:00"))
+    added, asked = read(monkeypatch, first, schedule(None, 200, "18:00", "23:00"))
+    assert len(added.draft["shifts"]) == 10 and asked["ask_worker"]
+    assert_left_out(first, *read(monkeypatch, first, schedule(None, 230, "18:00", "23:00")))
+
+
+def test_a_message_about_two_jobs_stores_only_the_first():
+    text = f"晨光早餐店{FIRST}；{SECOND}"
+    case, result = say(Case(), text, {"employer.name": "晨光早餐店", **FIRST_FACTS}, SECOND_FACTS)
+    assert result["ask_worker"] and claim(case)["required"] == "8,000" and len(case.draft["shifts"]) == 5
+
+
+def test_two_branches_do_not_join_through_a_name_that_fits_both(monkeypatch):
+    case, _ = read(monkeypatch, Case(), schedule("小明商行信義店", 200, "06:00", "14:00"))
+    case, _ = read(monkeypatch, case, schedule("小明商行", 200, "18:00", "23:00"))
+    after, result = read(monkeypatch, case, schedule("小明商行大安店", 200, "06:00", "14:00", NEXT_MONTH))
+    assert result["ask_worker"] and facts_state(after) == facts_state(case) and len(after.draft["shifts"]) == 10
+
+
+# ---------- a worker with one job ----------
+
+def test_a_corrected_wage_is_stored_and_the_reply_says_which_shifts_it_now_pays(monkeypatch, breakfast):
+    text = "時薪打錯了，是 210"
+    call = Step.calling(("set_facts", {"facts": facts(text, {"employment.agreed_wage": 210})}))
+    result, _, _ = turn(monkeypatch, breakfast, None, text, call, Step.saying("好，記下來了。"))
+    assert claim(result.case)["required"] == "8,400"
+    assert result.reply.splitlines()[-1] == t("zh-TW", "agent.wage_changed", count=5, wage=210)
+
+
+@pytest.mark.parametrize("text, told", [
+    ("在超商打工，時薪 196", {"employment.pay_basis": "hourly", "employment.agreed_wage": 196}),
+    ("在超商打工，時薪 196", {"employer.name": "超商", "employment.pay_basis": "hourly", "employment.agreed_wage": 196}),
+    ("上個月領 7000 元", {"payslips.gross_pay": 7000}),
+])
+def test_the_first_schedule_is_stored_and_asked_about_and_the_next_one_is_not(monkeypatch, text, told):
+    case, _ = say(Case(), text, told)
+    case, result = read(monkeypatch, case, schedule("全家超商民權店", 196, "06:00", "14:00"))
+    assert len(case.draft["shifts"]) == 5 and len(result["ask_worker"]) == 1
+    case, result = read(monkeypatch, case, schedule("全家超商民權店", 196, "06:00", "14:00", NEXT_MONTH))
+    assert len(case.draft["shifts"]) == 10 and "ask_worker" not in result
+
+
+def test_what_the_worker_types_about_the_shifts_in_the_photo_is_stored(breakfast):
+    case, paid = say(breakfast, "這個月領 7000 元", {"payslips.gross_pay": 7000})
+    case, moved = say(case, "10/12 其實做到 15:00", {"shifts": shifts("06:00", "15:00", WEEK[:1])})
+    assert "error" not in paid and "error" not in moved
+    assert len(case.draft["shifts"]) == 5 and get_path(case.draft, "payslips.gross_pay") == 7000
+
+
+def test_one_job_told_in_several_messages_is_stored_without_a_question(monkeypatch):
+    case, _ = say(Case(), "我在晨光早餐店上班", {"employer.name": "晨光早餐店"})
+    case, _ = say(case, FIRST, FIRST_FACTS)
+    case, more = say(case, "10/19 也是 06:00 到 14:00", {"shifts": shifts("06:00", "14:00", ["2026-10-19"])})
+    case, photo = read(monkeypatch, case, schedule("晨光早餐店", 200, "06:00", "14:00", NEXT_MONTH))
+    assert "ask_worker" not in more and "ask_worker" not in photo and len(case.draft["shifts"]) == 11
+
+
+def test_a_photo_from_a_shop_the_worker_did_not_name_is_stored_and_asked_about(monkeypatch):
+    case, _ = say(Case(), "我在晨光早餐店上班", {"employer.name": "晨光早餐店"})
+    case, result = read(monkeypatch, case, STORE)
+    assert "晨光早餐店" in result["ask_worker"][0] and "夜貓超商" in result["ask_worker"][0]
+    assert claim(case)["required"] == "5,750"
+    after, result = read(monkeypatch, case, BREAKFAST)
+    assert result["ask_worker"] and facts_state(after) == facts_state(case)
+
+
+# ---------- the worker's answer ----------
+
+def test_typed_data_is_stored_once_the_worker_says_it_is_the_same_employer(nameless):
+    asked, _ = say(nameless, SECOND, SECOND_FACTS)
+    case, result = say(asked, "是同一家", SECOND_FACTS, quoted=SECOND)
+    assert "error" not in result and len(case.draft["shifts"]) == 10
+
+
+@pytest.mark.parametrize("before, now", [((), "是同一家"), (("是同一家",), "已附上：IMG_1234.png")])
+def test_the_photo_is_stored_when_it_is_attached_again(monkeypatch, breakfast, before, now):
+    asked, _ = read(monkeypatch, breakfast, STORE)
+    for text in before:
+        asked = with_turn(asked, "user", text)
+    case, result = read(monkeypatch, asked, STORE, text=now)
+    assert "error" not in result and len(case.draft["shifts"]) == 10
+    assert get_path(case.draft, "employer.name") == "晨光早餐店"
+
+
+def test_other_words_for_the_same_employer_count_once_the_model_quotes_them(monkeypatch, breakfast):
+    asked, _, _ = turn(monkeypatch, breakfast, STORE, "這是班表",
+                       Step.calling(("next_questions", {})), Step.saying("這兩家是同一家嗎？"))
+    result, _, reads = turn(monkeypatch, asked.case, STORE, "對，是同一家公司",
+                            Step.calling(("read_document", {"same_employer_quote": "是同一家公司"})),
+                            Step.saying("好，都記下來了。"))
+    assert len(result.case.draft["shifts"]) == 10 and len(reads) == 1 and "沒有存進來" not in result.reply
+
+
+@pytest.mark.parametrize("lang", CATALOGS)
+def test_a_line_the_page_wrote_is_not_the_workers_answer(monkeypatch, breakfast, lang):
+    same = t(lang, "agent.same_employer")
+    line = t(lang, "agent.attached", name=f"{same}.png")
+    asked, _ = read(monkeypatch, breakfast, STORE, text=line, lang=lang)
+    case, result = read(monkeypatch, asked, STORE, text=line, lang=lang, same_employer_quote=same)
+    assert "error" in result and facts_state(case) == facts_state(breakfast)
+
+
+def test_the_words_that_first_mention_another_job_are_not_the_answer(monkeypatch, breakfast):
+    text = "這是我另一份工作的班表"
+    photo, _ = read(monkeypatch, breakfast, STORE, text=text, same_employer_quote="另一份工作")
+    typed, _ = say(breakfast, ANOTHER, {**WAGE, **SHIFTS}, same_employer_quote="我還有另一份工作")
+    assert facts_state(photo) == facts_state(typed) == facts_state(breakfast)
+
+
+@pytest.mark.parametrize("answer, quote", [
+    ("不是同一家", "是同一家"), ("Không phải cùng một công ty", "cùng một công ty"),
+    ("Bukan perusahaan yang sama", "perusahaan yang sama"), ("ไม่ใช่บริษัทเดียวกัน", "บริษัทเดียวกัน"),
+])
+def test_a_no_cannot_be_quoted_as_a_yes(monkeypatch, breakfast, answer, quote):
+    asked, _ = read(monkeypatch, breakfast, STORE)
+    case, _ = read(monkeypatch, asked, STORE, text=answer, same_employer_quote=quote)
+    assert facts_state(case) == facts_state(breakfast)
+
+
+def test_a_yes_lets_in_only_what_was_asked_about(monkeypatch, breakfast, nameless):
+    asked, _ = read(monkeypatch, breakfast, STORE)
+    third, _ = read(monkeypatch, asked, schedule("老張便當", 210, "18:00", "23:00"), text="是同一家")
+    assert facts_state(third) == facts_state(breakfast)
+    asked, _ = say(nameless, SECOND, SECOND_FACTS)
+    case, _ = say(asked, "是同一家", SECOND_FACTS, quoted=SECOND)
+    later = {"employment.agreed_wage": 250, "shifts": shifts("08:00", "12:00", ["2026-10-19"])}
+    after, result = say(case, "我還有另一份工作，時薪 250，10/19 08:00 到 12:00", later)
+    assert result["ask_worker"] and facts_state(after) == facts_state(case)
+
+
+def test_shifts_typed_after_a_photo_are_asked_about_once(breakfast):
+    text = "10/19 也有上班，06:00 到 14:00"
+    more = {"shifts": shifts("06:00", "14:00", ["2026-10-19"])}
+    asked, result = say(breakfast, text, more)
+    assert result["ask_worker"] and facts_state(asked) == facts_state(breakfast)
+    case, _ = say(asked, "是同一家", more, quoted=text)
+    case, result = say(case, "10/20 也有上班，06:00 到 14:00", {"shifts": shifts("06:00", "14:00", ["2026-10-20"])})
+    assert "ask_worker" not in result and len(case.draft["shifts"]) == 7
+
+
+# ---------- the line the page adds ----------
+
+@pytest.mark.parametrize("lang, add", [
+    ("zh-TW", "加一家公司"), ("vi", "Thêm một công ty"), ("id", "Tambah perusahaan"), ("th", "เพิ่มอีกหนึ่งบริษัท"),
+])
+def test_the_reply_itself_says_that_it_was_not_stored_and_how_to_go_on(monkeypatch, breakfast, lang, add):
+    same, form = t(lang, "agent.same_employer"), t(lang, "agent.tab.form")
+    said, store = Step.saying(f"{same}?"), Step.calling(("set_facts", {"facts": facts(SECOND, SECOND_FACTS)}))
+    photo, _, _ = turn(monkeypatch, breakfast, STORE, t(lang, "agent.attached", name="IMG_1234.png"),
+                       Step.calling(("next_questions", {})), said, lang=lang)
+    typed, _, _ = turn(monkeypatch, breakfast, None, SECOND, store, said, lang=lang)
+    for result, key in ((photo, "agent.left_out.photo"), (typed, "agent.left_out.typed")):
+        line = result.reply.splitlines()[-1]
+        assert line == t(lang, key, same=same, form=form)
+        assert same in line and form in line and add in line and "夜貓超商" not in line
