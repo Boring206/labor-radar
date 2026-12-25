@@ -6,13 +6,13 @@
   const UNDERSTOOD = new Set(["clear", "partly", "unclear"]);
   const STUCK = new Set(["hours", "wage", "holiday", "result", "next_step", "none"]);
   const WAIT = {
-    "zh-TW": "第一次使用，正在手機上準備檢查程式（約 10–20 秒）…",
-    vi: "Lần đầu dùng: đang chuẩn bị công cụ kiểm tra trên máy của bạn (khoảng 10–20 giây)…",
-    id: "Pertama kali: sedang menyiapkan alat pemeriksa di perangkat Anda (sekitar 10–20 detik)…",
-    th: "ใช้ครั้งแรก: กำลังเตรียมตัวตรวจบนเครื่องของคุณ (ประมาณ 10–20 วินาที)…",
+    "zh-TW": "第一次要下載計算程式，網路慢時會久一點，請不要關掉…",
+    vi: "Lần đầu cần tải chương trình tính toán. Mạng chậm thì sẽ lâu hơn một chút, xin đừng đóng trang này…",
+    id: "Pertama kali perlu mengunduh program penghitung. Kalau jaringan lambat, akan sedikit lebih lama. Jangan tutup halaman ini…",
+    th: "ครั้งแรกต้องดาวน์โหลดโปรแกรมคำนวณ ถ้าเน็ตช้าจะใช้เวลานานขึ้น กรุณาอย่าปิดหน้านี้…",
   };
   const realFetch = window.fetch.bind(window);
-  const workerUrl = new URL("static/engine-worker.js", SITE);
+  const workerUrl = new URL("static/engine-worker.js?v=2", SITE);
   const workerSource = URL.createObjectURL(new Blob([`import "${workerUrl}";`], { type: "text/javascript" }));
   const pending = new Map();
   let worker = null;
@@ -64,7 +64,8 @@
   let metaPromise = null;
   const getMeta = () => (metaPromise ??= realFetch(new URL("api/meta.json", SITE))
     .then((r) => (r.ok ? r.json() : null))
-    .catch(() => null));
+    .catch(() => null)
+    .then((meta) => { if (!meta) metaPromise = null; return meta; }));  // lost on the way: the next caller asks again
 
   const sendEvent = (statsUrl, event) => {
     realFetch(statsUrl, {
@@ -106,7 +107,7 @@
       const done = toast(lang);
       const answer = await ask(String(init.body), lang, path.endsWith(".md"));
       done();
-      if (answer.error) return respond(503, { detail: [answer.error] });
+      if (answer.error) return respond(ready ? 500 : 503, { detail: [answer.error] });  // 503: the engine never arrived
       const out = JSON.parse(answer.out);
       if (path === "/api/check" && out.status === 200 && url.searchParams.get("count") !== "false") {
         const meta = await getMeta();

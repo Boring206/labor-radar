@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>勞權雷達</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/style.css?v=24">
+  <link rel="stylesheet" href="/static/style.css?v=26">
 </head>
 <body>
   <div class="glow" aria-hidden="true"></div>
@@ -18,6 +18,7 @@
       <select id="lang"></select>
     </label>
   </header>
+  <div id="load-failed" class="banner draft" role="alert" hidden>網頁沒有載入完整，請重新整理。<br><span lang="vi">Trang chưa tải xong, vui lòng tải lại.</span><br><span lang="id">Halaman belum dimuat lengkap, silakan muat ulang.</span><br><span lang="th">หน้าเว็บโหลดไม่ครบ โปรดโหลดหน้าใหม่</span></div>
   <div id="draft-banner" class="banner draft" hidden></div>
   <div class="banner legal" data-i18n="disclaimer.short"></div>
 
@@ -67,17 +68,24 @@
           <button id="extract" type="button" data-i18n="ui.upload.button"></button>
         </div>
         <p id="upload-status" class="status"></p>
+        <div id="upload-placed" class="status placed" role="status"></div>
         <p class="fine" data-i18n="ui.upload.privacy"></p>
       </section>
 
       <section class="card step" id="job-card">
         <header class="step-head"><span class="num">02</span><div><h2 data-i18n="ui.step.job" data-strip-number></h2><small class="en">YOUR JOB</small></div></header>
+        <div class="jobs">
+          <div id="job-list" class="chip-row" role="group"></div>
+          <button id="add-job" type="button" class="secondary" data-i18n="ui.jobs.add"></button>
+          <button id="remove-job" type="button" class="link" data-i18n="ui.jobs.remove" hidden></button>
+          <div id="remove-ask" class="errors" role="alert" hidden></div>
+        </div>
         <div class="grid">
           <label><span data-i18n="ui.worker_name"></span><input id="worker_name"></label>
           <label><span data-i18n="ui.employer_name"></span><input id="employer_name"></label>
           <label><span data-i18n="ui.city"></span><input id="city" placeholder="高雄市"></label>
-          <label><span data-i18n="ui.period_start"></span><input type="date" id="period_start"></label>
-          <label><span data-i18n="ui.period_end"></span><input type="date" id="period_end"></label>
+          <label><span data-i18n="ui.period_start"></span><input type="date" id="period_start" min="2000-01-01" max="2100-12-31"></label>
+          <label><span data-i18n="ui.period_end"></span><input type="date" id="period_end" min="2000-01-01" max="2100-12-31"></label>
           <label><span data-i18n="ui.pay_basis"></span>
             <select id="pay_basis" data-options="ui.pay_basis" data-values="hourly,monthly"></select></label>
           <label><span data-i18n="ui.agreed_wage"></span><input type="number" id="agreed_wage" min="1"></label>
@@ -101,6 +109,7 @@
 
       <section class="card step" id="shifts-card">
         <header class="step-head"><span class="num">03</span><div><h2 data-i18n="ui.step.shifts" data-strip-number></h2><small class="en">SHIFTS</small></div></header>
+        <p class="job-now"></p>
         <p class="hint" data-i18n="ui.shift.one_employer"></p>
         <p class="hint" data-i18n="ui.shift.hint"></p>
         <table class="shifts">
@@ -119,6 +128,7 @@
 
       <section class="card step" id="pay-card">
         <header class="step-head"><span class="num">04</span><div><h2 data-i18n="ui.step.pay" data-strip-number></h2><small class="en">PAYSLIP</small></div></header>
+        <p class="job-now"></p>
         <div class="grid">
           <label class="wide"><span data-i18n="ui.paid_total"></span><input type="number" id="gross_pay" min="0"></label>
           <label class="check wide"><input type="checkbox" id="self_reported"><span data-i18n="ui.self_reported"></span></label>
@@ -181,8 +191,9 @@
     <p id="stats-count" class="stats-count" hidden></p>
     <p class="footer-disclaimer" data-i18n="disclaimer.long"></p>
   </footer>
-  <script src="/static/browser-api.js?v=6"></script>
-  <script src="/static/app.js?v=26"></script>
-  <script src="/static/agent.js?v=19"></script>
+  <script src="/static/jobs.js?v=8"></script>
+  <script src="/static/browser-api.js?v=7"></script>
+  <script src="/static/app.js?v=34"></script>
+  <script src="/static/agent.js?v=20"></script>
 </body>
 </html>

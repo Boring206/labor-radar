@@ -122,7 +122,7 @@ function reportCard() {
   const { claim } = view;
   const owes = claim.complete && !claim.settled;
   return card(owes ? el("p", { class: "tag", text: tr("ui.result.owed") }) : null,
-    owes ? el("p", { class: "owed" }, Number(claim.shortfall).toLocaleString(), el("small", { text: tr("label.ntd") }))
+    owes ? el("p", { class: "owed" }, Number(claim.shortfall).toLocaleString("en-US"), el("small", { text: tr("label.ntd") }))
       : el("p", { class: "owed zero", text: claim.settled_message ?? claim.message ?? tr("ui.result.none_owed") }),
     claim.break_note ? el("p", { class: "note", text: claim.break_note }) : null,
     wasChecked(view) ? el("p", { class: "counts", text: ["violations", "needs_human"].map((key) =>

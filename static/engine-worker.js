@@ -1,6 +1,13 @@
 // Static build only: loads Pyodide and the rule engine off the page's main thread, then answers checks.
 import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
 
+// When its largest file is cut off, Pyodide prints this and then waits forever instead of failing.
+const warn = console.warn;
+console.warn = (...args) => {
+  warn(...args);
+  if (String(args[0]).startsWith("wasm instantiation failed")) postMessage({ broken: args[0] });
+};
+
 async function read(path) {
   const response = await fetch(new URL(path, import.meta.url));
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
