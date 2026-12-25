@@ -147,6 +147,9 @@ const payPeriod = (draft) => ({ start: draft.pay_period_start, end: draft.pay_pe
 // Where a date is missing nobody can tell.
 const dated = (period) => Boolean(period?.start && period.end);
 const apart = (a, b) => dated(a) && dated(b) && (a.end < b.start || b.end < a.start);
+// Payslips for the two halves of a month may both print the day between them, such as the 15th.
+const follows = (a, b) => dated(a) && dated(b) && a.start < a.end && b.start < b.end
+  && (a.end === b.start || b.end === a.start);
 
 const covers = ({ period }, date) => period.start <= date && date <= period.end;
 
@@ -221,7 +224,7 @@ function addDraft(job, draft) {
   if (draft.gross_pay != null) {
     // The payslip of another month comes on top. One for the same days takes the place of the one before.
     const period = payPeriod(draft);
-    const others = next.slips.filter((slip) => apart(slip.period, period));
+    const others = next.slips.filter((slip) => apart(slip.period, period) || follows(slip.period, period));
     next.slips = [{ period, gross_pay: draft.gross_pay }, ...others];
     next.gross_pay = String(paidIn(next.slips));
     next.self_reported = others.length > 0 && job.self_reported;

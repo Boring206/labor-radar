@@ -620,6 +620,22 @@ def test_a_payslip_that_counts_for_its_own_dates_is_not_named_as_moved(photos, t
     assert (job["moved"], short(job["record"])) == ([], shortfall)
 
 
+FIRST_HALF = {"pay_period_start": "2026-11-01", "pay_period_end": "2026-11-15"}
+SECOND_HALF = {"pay_period_start": "2026-11-15", "pay_period_end": "2026-11-30"}
+
+
+@pytest.mark.parametrize("slips", [
+    [(FIRST_HALF, 3200), (SECOND_HALF, 3200)],
+    [(SECOND_HALF, 3200), (FIRST_HALF, 3200)],
+    [(FIRST_HALF, 3200), (SECOND_HALF, 3200), (FIRST_HALF, 3200)],
+    [(FIRST_HALF, 3200), (SECOND_HALF, 3000), (SECOND_HALF, 3200)],
+])
+def test_two_payslips_that_share_the_day_between_them_both_count(slips):
+    days = ["2026-11-02", "2026-11-03", "2026-11-16", "2026-11-17"]
+    [job] = sent(tea(wage=200, start="09:00", end="17:00", days=days), *(payslip(*slip) for slip in slips))
+    assert (float(received(job["record"])), short(job["record"])) == (6400, 0)
+
+
 def long_days(days, **more):
     return tea(shifts=[{"date": day, "start": "09:00", "end": "20:00", "break_minutes": 60} for day in days], **more)
 
