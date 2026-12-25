@@ -419,6 +419,7 @@ function resultHero(view, company) {
         { start: period.start, end: period.end, amount: Number(gross_pay).toLocaleString("en-US") }) })),
       ...(claim.complete ? view.unpaid ?? [] : []).map((dates) => el("p", { class: "hint", text: tr("ui.jobs.unpaid", dates) })),
       ...(view.moved ?? []).map((dates) => el("p", { class: "hint", text: tr("ui.jobs.moved", dates) })),
+      ...(claim.complete ? view.gaps ?? [] : []).map((dates) => el("p", { class: "hint", text: tr("ui.jobs.no_shifts", dates) })),
       el("p", { class: "who", text: `${view.worker} / ${view.employer}　${view.period.start} ~ ${view.period.end}` })),
     el("div", {},
       checked ? el("div", { class: "stats" }, stat("violation", view.violations.length), stat("needs_human", view.needs_human.length)) : null,

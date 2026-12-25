@@ -571,7 +571,7 @@ def test_neither_example_comes_with_a_note_on_its_payslip():
                for name in ("lin_xiaomei.json", "lin_xiaomei_new_year.json")]
     jobs = js("given.samples.map((record) => checkRecord(recordJob(record)))", samples=samples)
     assert [short(job.pop("record")) for job in jobs] == [1856, 1678]
-    assert jobs == [{"left": [], "unpaid": [], "moved": []}] * 2
+    assert jobs == [{"left": [], "unpaid": [], "moved": [], "gaps": []}] * 2
 
 
 # ---------- the dates on the form moved by hand ----------
@@ -618,6 +618,43 @@ def test_the_dates_printed_on_a_payslip_that_was_moved_are_named():
 def test_a_payslip_that_counts_for_its_own_dates_is_not_named_as_moved(photos, typed, shortfall):
     [job] = sent(*photos, typed=typed)
     assert (job["moved"], short(job["record"])) == ([], shortfall)
+
+
+def long_days(days, **more):
+    return tea(shifts=[{"date": day, "start": "09:00", "end": "20:00", "break_minutes": 60} for day in days], **more)
+
+
+THREE_DAYS = ["2026-11-02", "2026-11-03", "2026-11-04"]
+REST_OF_NOVEMBER = {"from": "2026-11-01", "to": "2026-11-30", "start": "2026-11-05", "end": "2026-11-30"}
+
+
+@pytest.mark.parametrize("wage, gross_pay, shortfall", [
+    ({"wage": 196}, 31360, 0), ({"wage": 196}, 5000, 1272), ({"wage": None, "monthly_wage": 30000}, 30000, 1000)])
+def test_the_dates_that_the_pay_is_for_without_a_shift_are_named(wage, gross_pay, shortfall):
+    [job] = sent(long_days(THREE_DAYS, **wage), paid(NOVEMBER, gross_pay, **wage))
+    assert (job["gaps"], short(job["record"])) == ([REST_OF_NOVEMBER], shortfall)
+    [by_hand] = sent(long_days(THREE_DAYS, **wage), typed=dates_typed(NOVEMBER) | {"gross_pay": str(gross_pay)})
+    assert (by_hand["gaps"], short(by_hand["record"])) == ([REST_OF_NOVEMBER], shortfall)
+
+
+@pytest.mark.parametrize("days, gaps", [
+    ((7, 14, 21, 28), []),
+    ((1, 8, 15, 22, 29), []),
+    ((2, 10, 17, 24), [("2026-11-03", "2026-11-09")]),
+])
+def test_one_shift_a_week_leaves_no_dates_to_ask_about(days, gaps):
+    [job] = sent(long_days([f"2026-11-{day:02}" for day in days], wage=196), paid(NOVEMBER, 31360, wage=196))
+    assert [(gap["start"], gap["end"]) for gap in job["gaps"]] == gaps
+
+
+def test_dates_without_a_shift_are_only_named_where_the_pay_counts():
+    rest_of_october = {"from": "2026-10-01", "to": "2026-10-31", "start": "2026-10-17", "end": "2026-10-31"}
+    [left_out] = sent(tea(), paid(OCTOBER), paid(NOVEMBER))
+    assert ([slip["period"]["start"] for slip in left_out["left"]], left_out["gaps"]) == (["2026-11-01"], [rest_of_october])
+    [not_paid] = sent(tea(), tea(days=NOVEMBER_DAYS), paid(OCTOBER))
+    assert (not_paid["unpaid"], not_paid["gaps"]) == ([{"start": "2026-11-02", "end": "2026-11-13"}], [rest_of_october])
+    [no_payslip] = sent(tea())
+    assert no_payslip["gaps"] == []
 
 
 def test_the_example_moved_to_later_weeks_keeps_its_payslip(sample):
@@ -670,7 +707,7 @@ def test_the_example_opens_over_a_blank_company_or_an_example_but_never_over_wha
 # ---------- the page ----------
 
 @pytest.mark.parametrize("language", ["zh-TW", "vi", "id", "th"])
-@pytest.mark.parametrize("note", ["ui.jobs.left_out", "ui.jobs.unpaid", "ui.jobs.moved"])
+@pytest.mark.parametrize("note", ["ui.jobs.left_out", "ui.jobs.unpaid", "ui.jobs.moved", "ui.jobs.no_shifts"])
 def test_what_is_added_counts_after_the_button_that_the_note_names(language, note):
     # Any change on the form takes the result away until the worker checks again.
     strings = client.get(f"/api/i18n/{language}").json()
