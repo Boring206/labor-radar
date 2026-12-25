@@ -36,8 +36,10 @@ from labor_radar.agent.case import (
     normalize_shift,
     payslips_without_shifts,
     put_path,
+    share_a_day,
     shift_key,
     source_of,
+    without_shifts,
 )
 from labor_radar.engine import assess
 from labor_radar.i18n import CATALOGS, t
@@ -425,7 +427,7 @@ def _outcome(before: Case, after: Case, result: dict, lang: str) -> tuple[Case, 
 def _not_counted(case: Case) -> dict:
     """The payslips left out of the pay, so that the model can tell the worker which ones."""
     told = [f"The payslip for {slip.period.start} to {slip.period.end}, {slip.gross_pay.normalize():f} NTD, is not counted "
-            f"as pay, because no shift on those days is stored. Tell the worker." for slip in payslips_without_shifts(case)]
+            f"as pay, because none of the stored shifts is for it. Tell the worker." for slip in payslips_without_shifts(case)]
     return {"payslips_not_counted": told} if told else {}
 
 
@@ -516,9 +518,8 @@ def _photo_set(case: Case, values: dict[str, Any], photo: Provenance, conflicts:
 
 
 def _adds_up(a: PaySlipIn, b: PaySlipIn) -> bool:
-    """The two pay different days. Payslips for the two halves of a month may both print the day between them."""
-    first, second = sorted((a.period, b.period), key=lambda period: (period.start, period.end))
-    return first.end < second.start or first.start < first.end == second.start < second.end
+    """The two pay different days."""
+    return a.period.end < b.period.start or b.period.end < a.period.start or share_a_day(a, b)
 
 
 def _payslips(kept: list[PaySlipIn], draft: extraction.Draft) -> list[PaySlipIn]:
@@ -571,8 +572,6 @@ def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
         kept = source_of(case, "payslips.gross_pay").slips
         slips, pay = _payslips(kept, draft), {"payslips.gross_pay": draft.gross_pay}
         days = [date.fromisoformat(shift["date"]) for shift in new.draft.get("shifts", [])]
-        without_shifts = [slip.period for slip in slips
-                          if not any(slip.period.start <= day <= slip.period.end for day in days)]
         # The dates of a pay stored without them do not matter once this payslip covers every shift.
         covers = bool(days and slips) and all(slips[-1].period.start <= day <= slips[-1].period.end for day in days)
         if get_path(case.draft, "payslips.gross_pay") is not None and not (kept and slips) and not covers:
@@ -587,8 +586,8 @@ def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
         idle = payslips_without_shifts(new)
         if idle or len(slips) > 1:
             counted = "is not counted, because" if idle else "is counted, but"
-            asks += [f"Ask for the shifts from {period.start} to {period.end}. The pay of those days {counted} none of "
-                     f"their shifts is stored." for period in without_shifts]
+            asks += [f"Ask for the shifts from {slip.period.start} to {slip.period.end}. The payslip for those days "
+                     f"{counted} none of the stored shifts is for it." for slip in without_shifts(slips, days)]
     named = {"worker.name": (draft.worker_name or "").strip()[:100],
              "employer.name": "" if _names_another(case, name) else name}
     for path, value in named.items():

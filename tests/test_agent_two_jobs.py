@@ -424,6 +424,23 @@ def test_the_two_halves_of_a_month_may_both_print_the_day_between_them(monkeypat
     assert settled(case) == ("8,000", "8,000", "0") and "ask_worker" not in result
 
 
+@pytest.mark.parametrize("order", [1, -1])
+@pytest.mark.parametrize("days, idle", [(WEEK[:3], SECOND_HALF), (WEEK[2:], FIRST_HALF)])
+def test_a_shift_on_the_day_two_payslips_share_is_for_the_one_with_other_shifts(monkeypatch, days, idle, order):
+    case, _ = read(monkeypatch, Case(), schedule("晨光早餐店", 200, "06:00", "14:00", days))
+    case, result = paid(monkeypatch, case, *[(4000, *FIRST_HALF), (4000, *SECOND_HALF)][::order])
+    assert settled(case) == ("4,800", "4,000", "800")
+    for told in (result, checked(case, NO_PERIOD)):
+        assert_names(told["payslips_not_counted"], (4000, *idle))
+    assert_names(result["ask_worker"], idle)
+
+
+def test_both_payslips_count_when_the_only_shift_is_on_the_day_they_share(monkeypatch):
+    case, _ = read(monkeypatch, Case(), schedule("晨光早餐店", 200, "06:00", "14:00", WEEK[2:3]))
+    case, result = paid(monkeypatch, case, (800, *FIRST_HALF), (800, *SECOND_HALF))
+    assert settled(case) == ("1,600", "1,600", "0") and "payslips_not_counted" not in result
+
+
 def test_payslips_without_dates_are_asked_about(monkeypatch, both_months):
     case, result = paid(monkeypatch, both_months, (8000,), (8000,))
     assert any("month" in ask for ask in result["ask_worker"])

@@ -314,14 +314,35 @@ def _derived_period(draft: dict) -> dict | None:
     return {"start": days[0], "end": days[-1]} if days else None
 
 
+def share_a_day(a: PaySlipIn, b: PaySlipIn) -> bool:
+    """One payslip ends on the day the other starts, as payslips for the two halves of a month may print it."""
+    first, second = sorted((a.period, b.period), key=lambda period: (period.start, period.end))
+    return first.start < first.end == second.start < second.end
+
+
+def without_shifts(slips: list[PaySlipIn], days: list[date]) -> list[PaySlipIn]:
+    """The payslips that no shift on `days` is for. A shift on a day that two payslips share is for the one that has
+    other shifts as well, or for both where neither has."""
+    def worked(slip: PaySlipIn) -> set[date]:
+        return {day for day in days if slip.period.start <= day <= slip.period.end}
+
+    def beside(slip: PaySlipIn) -> list[PaySlipIn]:
+        return [other for other in slips if share_a_day(other, slip)]
+
+    def own(slip: PaySlipIn) -> set[date]:
+        return worked(slip).difference(*map(worked, beside(slip)))
+
+    return [slip for slip in slips
+            if not worked(slip).difference(*(worked(other) for other in beside(slip) if own(other)))]
+
+
 def payslips_without_shifts(case: Case) -> list[PaySlipIn]:
-    """The payslips that do not count as pay, because no shift falls in their dates. An hourly wage is owed only for
+    """The payslips that do not count as pay, because no shift is for them. An hourly wage is owed only for
     the shifts listed, so their pay would hide what the other days are short. A monthly wage is owed without shifts."""
     days = [date.fromisoformat(shift["date"]) for shift in case.draft.get("shifts", [])]
     if not days or get_path(case.draft, "employment.pay_basis") != PayBasis.HOURLY:
         return []
-    return [slip for slip in source_of(case, "payslips.gross_pay").slips
-            if not any(slip.period.start <= day <= slip.period.end for day in days)]
+    return without_shifts(source_of(case, "payslips.gross_pay").slips, days)
 
 
 def materialize(case: Case, overrides: dict[str, Any] | None = None) -> dict:
