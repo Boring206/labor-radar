@@ -176,7 +176,7 @@ def assess(record: WorkRecord) -> Assessment:
     most = max(o.claim.shortfall or Fraction(0) for o in options)
     owes_more = most > (chosen.claim.shortfall or 0)
     note = Finding(CYCLE_RULE, Verdict.NOTE, "week_start_varies_owed" if owes_more else "week_start_varies",
-                   params=cycle_params(chosen.ledger) | {"most": fmt.money(most)})
+                   params=cycle_params(chosen.ledger) | {"most": f"{int(fmt.round_ntd(most)):,}"})
     results = tuple(replace(r, findings=(*r.findings, note)) if r.rule.id == CYCLE_RULE else r
                     for r in chosen.results)
     return replace(chosen, results=results)

@@ -697,6 +697,16 @@ def test_unknown_cycle_start_says_how_much_another_start_would_find(lang, paysli
     assert ("392" in (headline or "")) == (most == "392")
 
 
+def test_the_most_another_start_would_find_is_rounded_like_the_shortfall():
+    def record(week_starts_on):
+        shifts = [(f"2026-10-{d}", "09:00", "14:00") for d in range(12, 18)]
+        return run(make(shifts, "2026-10-12", "2026-10-24", wage=196, week_starts_on=week_starts_on))
+
+    [note] = found(record("unknown"), "rest_day_pay", Verdict.NOTE)
+    # 196 × (2 × 4/3 + 3 × 5/3 − 5) = 522.67
+    assert note.params["most"] == report.render(record("monday"))["claim"]["shortfall"] == "523"
+
+
 def test_unknown_cycle_start_owes_the_least_of_the_seven_starts():
     from labor_radar import report
     shifts = [(f"2026-10-{d:02d}", "09:00", "13:00") for d in range(5, 19)]
