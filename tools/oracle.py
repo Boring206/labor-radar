@@ -16,7 +16,7 @@ Sources, all opened 2026-12-23:
   加班費試算，月薪制和時薪制         https://calcr2.mol.gov.tw/Monthly  https://calcr2.mol.gov.tw/Daily
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from fractions import Fraction as F
 from functools import cached_property
@@ -108,6 +108,7 @@ class Record:
     week_start: int | None
     days: tuple[Day, ...]
     slips: tuple[tuple[date, date, F], ...]
+    looks_full_time: bool = False
 
     @cached_property
     def split_holidays(self) -> frozenset[date]:
@@ -167,8 +168,8 @@ def hourly_rate(record: Record, day: date) -> F:
     最低工資法 5: 其議定之工資低於最低工資者，以本法所定之最低工資為其工資數額.
     Monthly pay: 勞動部常見問答 7119, 月薪 ÷ 30 ÷ 8.
     Monthly pay for fewer than 174 agreed hours has no official formula. The rate is taken over from
-    tools/sources_extra.md, 引擎的計算慣例 5: the salary spread over those hours, with no floor. So the rate itself is not
-    checked a second time, only the hours it is paid for.
+    tools/sources_extra.md, 引擎的計算慣例 5: the salary spread over those hours, with no floor, unless `_as_read` takes the
+    job for full time. So the rate itself is not checked a second time, only the hours it is paid for.
     """
     monthly, hourly = MINIMUM[day.year]
     if record.hourly:
@@ -179,7 +180,8 @@ def hourly_rate(record: Record, day: date) -> F:
 
 
 def part_time_monthly(record: Record) -> bool:
-    return not record.hourly and record.monthly_hours is not None and record.monthly_hours < FULL_TIME_MONTHLY_HOURS
+    return (not record.hourly and not record.looks_full_time
+            and record.monthly_hours is not None and record.monthly_hours < FULL_TIME_MONTHLY_HOURS)
 
 
 def one_day(record: Record) -> F:
@@ -326,6 +328,20 @@ def _roles(record: Record, week: list[Day]) -> dict[date, str]:
     return {rest.date: "rest", leave.date: "leave"}
 
 
+def _as_read(record: Record, start: int) -> Record:
+    """引擎的計算慣例 5: 160 agreed hours or more, and a week with five full days besides the rest day and the regular leave
+    day, is read as a full-time job whose hours were counted for one month. The line at 160 (four weeks of 40 hours) is this
+    project's own, not the ministry's."""
+    if record.hourly or record.monthly_hours is None or record.monthly_hours < 160:
+        return record
+    full_time = replace(record, looks_full_time=True)
+    for week in _split_weeks(record, start):
+        off = _roles(full_time, week)
+        if len([d for d in week if d.date not in off and d.hours >= 8]) >= 5:
+            return full_time
+    return record
+
+
 def _monthly_minimum(record: Record, roles: dict[date, str], start: int) -> tuple[F, F]:
     """(owed for certain, owed only if a fact the roster does not show is confirmed) to reach the monthly minimum wage.
 
@@ -333,7 +349,8 @@ def _monthly_minimum(record: Record, roles: dict[date, str], start: int) -> tupl
     注意事項 陸、二(一): 按月計酬者，不得低於按工作時間比例計算之每月基本工資.
     174 hours settle it. With fewer hours, or none agreed, the proportional amount is what a part-time job is owed, and
     the record does not say that the job is part time. One week of 40 normal hours reaches the limit that the full
-    amount is counted from, so then the whole gap may be owed. Agreed hours that already leave a proportional gap keep it.
+    amount is counted from, so then the whole gap may be owed. 引擎的計算慣例 10: with fewer than 160 agreed hours, a
+    proportional gap comes first.
     """
     certain = possible = F(0)
     for year, month in _months(record):
@@ -350,7 +367,8 @@ def _monthly_minimum(record: Record, roles: dict[date, str], start: int) -> tupl
             continue
         proportional = max(F(0), minimum * hours / FULL_TIME_MONTHLY_HOURS - record.wage)
         full_time = gap if max(weeks, default=F(0)) >= 40 else F(0)
-        possible += (full_time or proportional) if record.monthly_hours is None else (proportional or full_time)
+        clearly_part_time = record.monthly_hours is not None and record.monthly_hours < 160
+        possible += (proportional or full_time) if clearly_part_time else (full_time or proportional)
     return certain, possible
 
 
@@ -359,8 +377,9 @@ def judge(raw: dict) -> Opinion:
     out = Opinion()
 
     starts = range(7) if record.week_start is None else (record.week_start,)
+    readings = {start: _as_read(record, start) for start in starts}
     plans, claims, minimums = {}, {}, {}
-    for start in starts:
+    for start, record in readings.items():
         roles, short = {}, set()
         for week in _split_weeks(record, start):
             found = _roles(record, week)
@@ -378,6 +397,7 @@ def judge(raw: dict) -> Opinion:
                  for d in record.days if roles.get(d.date) == "leave"), F(0)),
         )
     chosen = min(starts, key=claims.__getitem__)
+    record = readings[chosen]
     out.roles, short = plans[chosen]
     out.rest, out.leave = out.by_start[chosen]
     out.possible = claims[chosen][1]
