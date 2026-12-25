@@ -489,7 +489,9 @@ function reportBlocks(view, prefix, company) {
   parts.push(section(id("evidence"), tr("section.evidence"), el("ul", { class: "checklist" },
     ...view.evidence.map((e) => el("li", {}, el("label", {}, el("input", { type: "checkbox" }), el("span", {}, ...linkLaws(e))))))));
   if (view.not_checked.length) parts.push(section(id("not-checked"), tr("section.not_checked"), el("ul", {}, ...view.not_checked.map((n) => el("li", {}, ...linkLaws(n))))));
-  if (draft) parts.push(section(id("mediation"), tr("section.mediation"), el("pre", { class: "draft", text: draft.form }),
+  if (draft) parts.push(section(id("mediation"), tr("section.mediation"),
+    lang === "zh-TW" ? null : el("p", { class: "hint", text: tr("ui.draft_in_chinese") }),
+    el("pre", { class: "draft", text: draft.form }),
     actionButton(tr("ui.download_draft"), "secondary", () => downloadDraft(view, company))));
   parts.push(section(id("referrals"), tr("section.referrals"), el("ul", { class: "referrals" }, ...view.referrals.map((r) =>
     el("li", {}, el("span", { class: "tile", text: String(view.referrals.indexOf(r) + 1).padStart(2, "0") }),

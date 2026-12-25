@@ -113,6 +113,7 @@
   "ui.paid_hint": "Nếu không có phiếu lương thì để trống. Chúng tôi sẽ giả định chủ chỉ trả đúng theo lương đã thỏa thuận. Nếu bạn chỉ biết số tiền chuyển vào tài khoản, đó thường là số tiền sau khi đã trừ, đừng điền ngay số đó: hãy cộng lại các khoản đã bị trừ (bảo hiểm lao động, bảo hiểm y tế, tiền ký túc xá, tiền ăn) rồi mới điền. Nếu không biết đã bị trừ bao nhiêu thì để trống.",
   "ui.self_reported": "Số tiền này do tôi tự ghi, không phải số trên phiếu lương",
   "ui.download_draft": "Tải bản nháp đơn xin hòa giải",
+  "ui.draft_in_chinese": "Đơn này nộp cho Cục Lao động (勞工局) của Đài Loan nên toàn bộ được viết bằng tiếng Trung.",
   "ui.print": "In kết quả",
   "ui.error": "Dữ liệu có vấn đề:",
   "section.summary": "Kết quả kiểm tra",

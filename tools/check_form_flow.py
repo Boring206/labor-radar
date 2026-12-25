@@ -371,6 +371,14 @@ def the_example(browser, url, expect) -> None:
         got = names(), owed()
         expect(f"{button} replaces an example that was changed", got == ([example], [amount]), got)
 
+    for language in ("vi", "id", "th", "zh-TW"):
+        page.select_option("#lang", language)
+        page.wait_for_function("""(language) => document.documentElement.lang === language
+            && document.querySelector("#result .owed-label").textContent === strings["ui.result.owed"]""", arg=language)
+        why = page.locator("#result-mediation .hint").all_inner_texts()
+        expect(f"{language}: the page {'has no need to say' if language == 'zh-TW' else 'says'} why the draft is in Chinese",
+               len(why) == (language != "zh-TW") and why == page.evaluate("[strings['ui.draft_in_chinese']]")[:len(why)], why)
+
     page.click("#sample")
     page.click("#add-job")
     page.fill("#employer_name", "虛構早餐店")
