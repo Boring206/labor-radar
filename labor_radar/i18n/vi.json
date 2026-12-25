@@ -107,6 +107,7 @@
   "ui.jobs.placed_day": "\"{company}\" đã có ca làm vào giờ khác trong cùng ngày, nên đã mở thêm một công ty và tính riêng.",
   "ui.jobs.shifts_replaced": "Có {n} ca trùng giờ với ca trong ảnh, đã đổi theo giờ trong ảnh. Vui lòng kiểm tra lại.",
   "ui.jobs.left_out": "Phiếu lương từ {start} đến {end} ({amount} Đài tệ) không có ca làm tương ứng, nên lần này không được tính vào. Hãy điền ca làm của thời gian đó rồi nhấn 「Bắt đầu kiểm tra」 một lần nữa, phiếu lương này sẽ được tính.",
+  "ui.jobs.outside": "Phiếu lương từ {start} đến {end} ({amount} Đài tệ) nằm ngoài thời gian bạn đã điền, nên lần này không được tính vào. Nếu muốn tính cả phiếu lương này, hãy sửa thời gian sao cho bao gồm những ngày đó rồi nhấn 「Bắt đầu kiểm tra」 một lần nữa.",
   "ui.jobs.unpaid": "Từ {start} đến {end} có ca làm nhưng chưa có phiếu lương, nên tạm coi là chưa được trả. Hãy thêm phiếu lương của thời gian đó rồi nhấn 「Bắt đầu kiểm tra」 một lần nữa, số tiền sẽ được tính lại.",
   "ui.jobs.moved": "Phiếu lương ghi từ {start} đến {end}, khác với thời gian bạn đã điền, nên ở đây tạm coi là lương của thời gian bạn đã điền. Nếu phiếu lương đó là của tháng khác, hãy sửa 「Tổng lương phải trả」 thành số tiền thực tế của thời gian này rồi nhấn 「Bắt đầu kiểm tra」 một lần nữa.",
   "ui.jobs.no_shifts": "Tiền lương này là của thời gian từ {from} đến {to}, trong đó từ {start} đến {end} chưa điền ca làm nào. Nếu bạn có đi làm trong những ngày đó, hãy thêm ca làm rồi nhấn 「Bắt đầu kiểm tra」 một lần nữa, nếu không có thể không thấy được số tiền bị trả thiếu.",

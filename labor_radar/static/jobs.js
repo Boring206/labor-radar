@@ -190,10 +190,10 @@ function gapDates(shifts, periods) {
 
 // What a check sends, the payslips that it leaves out, and the dates that it takes as not paid yet. An hourly wage is
 // owed for the shifts listed, so a payslip for dates without a single one would count as pay for the others. A monthly
-// wage is owed without shifts, so every payslip counts. A figure that the worker typed is his own. Without a payslip that
-// counts, the pay is taken to be the agreed wage. `moved` is what the payslips print where the pay counts for the dates
-// on the form instead: only the worker knows whether they were misread or are for another month. `gaps` is where the pay
-// may be for shifts that are not on the form.
+// wage is owed for the dates on the form, with or without shifts, so only a payslip `outside` them stays out. A figure
+// that the worker typed is his own. Without a payslip that counts, the pay is taken to be the agreed wage. `moved` is
+// what the payslips print where the pay counts for the dates on the form instead: only the worker knows whether they were
+// misread or are for another month. `gaps` is where the pay may be for shifts that are not on the form.
 function checkRecord(job) {
   const record = jobRecord(job);
   const gaps = (slips) => gapDates(record.shifts,
@@ -201,11 +201,12 @@ function checkRecord(job) {
   if (!fromSlips(job)) {
     return { record, left: [], unpaid: [], moved: samePay(job) ? movedOff(job) : [], gaps: gaps(record.payslips) };
   }
-  const worked = (slip) => job.pay_basis !== "hourly" || !dated(slip.period)
-    || record.shifts.some(({ date }) => covers(slip, date));
-  const counted = job.slips.filter(worked);
+  const outside = job.pay_basis !== "hourly";
+  const counts = (slip) => (outside ? !apart(slip.period, record.period)
+    : !dated(slip.period) || record.shifts.some(({ date }) => covers(slip, date)));
+  const counted = job.slips.filter(counts);
   record.payslips = counted.length ? [{ ...record.payslips[0], gross_pay: paidIn(counted) }] : [];
-  return { record, left: job.slips.filter((slip) => !worked(slip)),
+  return { record, left: job.slips.filter((slip) => !counts(slip)).map((slip) => ({ ...slip, outside })),
            unpaid: counted.length ? unpaidDates(record.shifts, job.slips) : [], moved: [], gaps: gaps(counted) };
 }
 

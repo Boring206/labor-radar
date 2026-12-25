@@ -681,9 +681,38 @@ def test_the_example_moved_to_later_weeks_keeps_its_payslip(sample):
     assert (job["left"], job["unpaid"], short(job["record"])) == ([], [], 484)
 
 
+ACROSS_THE_MONTHS = {"pay_period_start": "2026-10-16", "pay_period_end": "2026-11-15"}
+
+
+@pytest.mark.parametrize("payslips, typed, left, shortfall", [
+    ([(OCTOBER, 29000), (NOVEMBER, 30000)], dates_typed(OCTOBER), ["2026-11-01"], 1000),
+    ([(NOVEMBER, 30000), (OCTOBER, 29000)], dates_typed(OCTOBER), ["2026-11-01"], 1000),
+    ([(OCTOBER, 29000), (NOVEMBER, 30000), (DECEMBER, 30000)], dates_typed(OCTOBER), ["2026-12-01", "2026-11-01"], 1000),
+    # Both months are on the form, or only one of them has a payslip.
+    ([(OCTOBER, 30000), (NOVEMBER, 30000)], {}, [], 0),
+    ([(OCTOBER, 29000)], {}, [], 1000),
+    # A payslip for some of the dates counts, and so does one that prints none.
+    ([(ACROSS_THE_MONTHS, 29000)], dates_typed(OCTOBER), [], 1000),
+    ([({}, 29000)], dates_typed(OCTOBER), [], 1000),
+    ([(OCTOBER, 29000), (NOVEMBER, 30000)], dates_typed(OCTOBER) | {"gross_pay": "29500"}, [], 500),
+])
+def test_a_monthly_wage_is_compared_with_the_payslips_for_the_dates_on_the_form(payslips, typed, left, shortfall):
+    month = {"hourly_wage": None, "monthly_wage": 30000}
+    [job] = sent(tea(**month), *(paid(*slip, **month) for slip in payslips), typed=typed)
+    assert ([slip["period"]["start"] for slip in job["left"]], job["moved"], short(job["record"])) == (left, [], shortfall)
+    assert all(slip["outside"] for slip in job["left"])
+
+
+def test_a_monthly_payslip_counts_when_the_form_has_none_of_the_dates_that_the_payslips_print():
+    month = {"hourly_wage": None, "monthly_wage": 30000}
+    [job] = sent(tea(**month), paid(NOVEMBER, 29000, **month), typed=dates_typed(OCTOBER))
+    assert (job["left"], job["moved"]) == ([], [{"start": "2026-11-01", "end": "2026-11-30"}])
+    assert (received(job["record"]), short(job["record"])) == (29000, 1000)
+
+
 def test_a_month_that_the_worker_takes_off_the_form_does_not_pay_for_the_other():
     [job] = sent(tea(), paid(OCTOBER), paid(NOVEMBER), typed=dates_typed(OCTOBER))
-    assert [slip["period"]["start"] for slip in job["left"]] == ["2026-11-01"]
+    assert [(slip["period"]["start"], slip["outside"]) for slip in job["left"]] == [("2026-11-01", False)]
     assert (received(job["record"]), short(job["record"])) == (9250, 50 * (196 - 185))
 
 
@@ -723,7 +752,8 @@ def test_the_example_opens_over_a_blank_company_or_an_example_but_never_over_wha
 # ---------- the page ----------
 
 @pytest.mark.parametrize("language", ["zh-TW", "vi", "id", "th"])
-@pytest.mark.parametrize("note", ["ui.jobs.left_out", "ui.jobs.unpaid", "ui.jobs.moved", "ui.jobs.no_shifts"])
+@pytest.mark.parametrize("note", ["ui.jobs.left_out", "ui.jobs.outside", "ui.jobs.unpaid", "ui.jobs.moved",
+                                  "ui.jobs.no_shifts"])
 def test_what_is_added_counts_after_the_button_that_the_note_names(language, note):
     # Any change on the form takes the result away until the worker checks again.
     strings = client.get(f"/api/i18n/{language}").json()
