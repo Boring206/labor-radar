@@ -398,6 +398,7 @@ body:has(.result:not([hidden])) footer { display: none; }
   .card { box-shadow: none; border: 1px solid #ddd; }
   .reveal { animation: none; }
   .result-job + .result-job { break-before: page; }
+  pre.draft { max-height: none; }
 }
 
 /* ---------- AI 助理 ---------- */
