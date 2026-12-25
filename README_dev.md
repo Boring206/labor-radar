@@ -125,6 +125,7 @@ uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 | `labor_radar/report.py`、`paperwork.py`、`referrals.py` | 輸出：說明、算式、證據清單、調解申請書草稿、轉介 |
 | `labor_radar/i18n/*.json` | 介面字串。`zh-TW` 是基準，`vi`、`id`、`th` 是機器翻譯草稿 |
 | `labor_radar/web.py`、`static/` | FastAPI 與前端 |
+| `static/jobs.js` | 同時在幾家公司上班時，每家公司各存一筆表單內容，並決定照片要放進哪一家。引擎的一筆紀錄只有一個雇主，所以在輸入這一側分開 |
 | `labor_radar/agent/`、`static/agent.js` | AI 助理（代理人），見下方「AI 助理」 |
 | `labor_radar/stats.py` | 匿名試用統計，見上方「匿名試用統計」 |
 | `labor_radar/data/local_offices.json` | 22 縣市勞工局的電話與網址，每列附官方來源 |
@@ -141,7 +142,7 @@ uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 
 | 檔案 | 檢查什麼 | 要先啟動網頁嗎 |
 |---|---|---|
-| `check_form_flow.py` | 表單填錯、漏填、連按和斷線 | 要，預設連 8742 |
+| `check_form_flow.py` | 表單填錯、漏填、連按和斷線，以及兩家公司分開算。`--only two` 只跑兩家公司，對靜態版也能用 | 要，預設連 8742 |
 | `check_layout.py` | 頁首、公告列、分頁和內容左右對齊，含 AI 助理分頁，所以啟動時要有金鑰 | 要，預設連 8741 |
 | `check_law_links.py` | 說明裡每個條號都有連結，法條標籤點開有原文 | 不用 |
 | `check_share.py` | LINE 分享鈕、官方帳號按鈕、`?sample=` 連結 | 不用 |
