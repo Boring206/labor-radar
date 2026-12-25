@@ -256,6 +256,23 @@ def test_placing_a_photo_leaves_the_form_it_started_from_alone():
     assert js(unchanged, form=read(tea()), draft=breakfast())
 
 
+def test_a_company_named_by_hand_takes_the_dates_of_its_first_photo():
+    [tea_shop] = read(tea(**OCTOBER))
+    opened = js("jobRecord({ ...nextJob(recordJob(given.record)), employer_name: '模擬早餐店' })", record=tea_shop)
+    monthly = breakfast(hourly_wage=None, monthly_wage=30000, gross_pay=30000, days=NOVEMBER_DAYS, **NOVEMBER)
+    after = place(monthly, [tea_shop, opened], current=1)
+    assert (after["rule"], after["current"], after["form"][0]) == ("same", 1, tea_shop)
+    # With October in the record as well, a month that was never worked would be owed too.
+    assert after["form"][1]["period"] == {"start": "2026-11-01", "end": "2026-11-30"}
+    assert short(after["form"][1]) == 0
+
+
+def test_a_company_with_its_own_shifts_keeps_the_dates_it_shares_with_another():
+    form = read(tea(**OCTOBER), breakfast(**OCTOBER))
+    after = place(breakfast(days=["2026-11-02"]), form, current=1)
+    assert after["form"][1]["period"] == {"start": "2026-10-01", "end": "2026-11-02"}
+
+
 # ---------- a second photo of the same company ----------
 
 def test_a_figure_a_photo_replaces_is_named_with_both_values():

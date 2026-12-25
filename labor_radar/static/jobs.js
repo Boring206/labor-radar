@@ -203,13 +203,12 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
     at = empty < 0 ? jobs.length : empty;
     into = jobs[empty] ?? nextJob(jobs[near]);
   }
-  if (!joins) {
-    // What was carried over from another company yields to what the photo says.
-    if (unlike(into.worker_name, draft.worker_name)) into = { ...into, worker_name: "" };
-    const carried = jobs.some((job, n) => n !== at && job.period_start === into.period_start
-      && job.period_end === into.period_end);
-    if (carried && draftDates(draft).length) into = { ...into, period_start: "", period_end: "" };
-  }
+  // What was carried over from another company yields to what the photo says, unless this company has used it already.
+  if (!joins && unlike(into.worker_name, draft.worker_name)) into = { ...into, worker_name: "" };
+  const unused = into.gross_pay === "" && !jobRecord(into).shifts.length;
+  const carried = jobs.some((job, n) => n !== at && job.period_start === into.period_start
+    && job.period_end === into.period_end);
+  if (unused && carried && draftDates(draft).length) into = { ...into, period_start: "", period_end: "" };
   const after = [...jobs];
   after[at] = addDraft(into, draft);
   return { jobs: after, current: at, near, rule, changes: joins ? replaced(jobs[at], after[at], draft) : [] };
