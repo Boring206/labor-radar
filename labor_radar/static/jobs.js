@@ -142,12 +142,13 @@ function unpaidDates(shifts, slips) {
 
 // What a check sends, the payslips that it leaves out, and the dates that it takes as not paid yet. An hourly wage is
 // owed for the shifts listed, so a payslip for dates without a single one would count as pay for the others. A monthly
-// wage is owed without shifts, and a figure that the worker typed is his own. Without a payslip that counts, the pay is
-// taken to be the agreed wage.
+// wage is owed without shifts, so every payslip counts. A figure that the worker typed is his own. Without a payslip that
+// counts, the pay is taken to be the agreed wage.
 function checkRecord(job) {
   const record = jobRecord(job);
-  if (job.pay_basis !== "hourly" || !fromSlips(job)) return { record, left: [], unpaid: [] };
-  const worked = (slip) => !dated(slip.period) || record.shifts.some(({ date }) => covers(slip, date));
+  if (!fromSlips(job)) return { record, left: [], unpaid: [] };
+  const worked = (slip) => job.pay_basis !== "hourly" || !dated(slip.period)
+    || record.shifts.some(({ date }) => covers(slip, date));
   const counted = job.slips.filter(worked);
   record.payslips = counted.length ? [{ ...record.payslips[0], gross_pay: paidIn(counted) }] : [];
   return { record, left: job.slips.filter((slip) => !worked(slip)),

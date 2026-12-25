@@ -548,6 +548,14 @@ def test_no_date_is_named_as_unpaid_when_the_payslips_do_not_tell(photos, typed)
     assert job["unpaid"] == []
 
 
+def test_a_month_without_a_payslip_is_named_for_a_monthly_wage_too():
+    month = {"hourly_wage": None, "monthly_wage": 30000}
+    [job] = sent(tea(days=NOVEMBER_DAYS, **month), tea(days=DECEMBER_DAYS, **month, **DECEMBER),
+                 paid(NOVEMBER, 30000, **month))
+    assert (job["left"], received(job["record"]), short(job["record"])) == ([], 30000, 30000)
+    assert job["unpaid"] == [{"start": "2026-12-01", "end": "2026-12-09"}]
+
+
 def test_neither_example_names_a_date_as_unpaid():
     samples = [json.loads((SAMPLES / name).read_text(encoding="utf-8"))
                for name in ("lin_xiaomei.json", "lin_xiaomei_new_year.json")]
