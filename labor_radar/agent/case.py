@@ -314,6 +314,16 @@ def _derived_period(draft: dict) -> dict | None:
     return {"start": days[0], "end": days[-1]} if days else None
 
 
+def payslips_without_shifts(case: Case) -> list[PaySlipIn]:
+    """The payslips that do not count as pay, because no shift falls in their dates. An hourly wage is owed only for
+    the shifts listed, so their pay would hide what the other days are short. A monthly wage is owed without shifts."""
+    days = [date.fromisoformat(shift["date"]) for shift in case.draft.get("shifts", [])]
+    if not days or get_path(case.draft, "employment.pay_basis") != PayBasis.HOURLY:
+        return []
+    return [slip for slip in source_of(case, "payslips.gross_pay").slips
+            if not any(slip.period.start <= day <= slip.period.end for day in days)]
+
+
 def materialize(case: Case, overrides: dict[str, Any] | None = None) -> dict:
     """A full RecordIn dict, with defaults for what the worker has not said.
     `overrides` maps field paths to values, for asking what an answer would change.
@@ -333,6 +343,11 @@ def materialize(case: Case, overrides: dict[str, Any] | None = None) -> dict:
     slips = [slip for slip in data.pop("payslips", []) if "gross_pay" in slip]
     origin = source_of(case, "payslips.gross_pay")
     typed = origin.source is Source.USER and not any(word in origin.quote for word in PAYSLIP_WORDS)
+    if idle := payslips_without_shifts(case):
+        counted = [slip.gross_pay for slip in origin.slips if slip not in idle]
+        total = sum(counted)
+        pay = int(total) if total == int(total) else float(total)
+        slips = [slip | {"gross_pay": pay} for slip in slips] if counted else []
     for slip in slips:
         slip.setdefault("self_reported", typed)
         slip["period"] = dict(data.get("period", {}))

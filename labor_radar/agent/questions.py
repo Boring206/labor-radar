@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from labor_radar import fmt
-from labor_radar.agent.case import Case, Phase, gaps, get_path, materialize
+from labor_radar.agent.case import Case, Phase, Provenance, gaps, get_path, materialize, source_of
 from labor_radar.engine import Assessment, assess
 from labor_radar.i18n import t
 from labor_radar.intake import parse_record
@@ -112,9 +112,10 @@ def _impact(case: Case, question: Question, open_questions: list[Question]) -> I
 
 
 @lru_cache(maxsize=64)
-def _analyze(draft_json: str, answered: tuple[str, ...]) -> Analysis:
-    case = Case.model_construct(draft=json.loads(draft_json), provenance={}, answered=list(answered),
-                                confirmed=False, history=[], reported=False)
+def _analyze(draft_json: str, pay_json: str, answered: tuple[str, ...]) -> Analysis:
+    pay = Provenance.model_validate_json(pay_json)
+    case = Case.model_construct(draft=json.loads(draft_json), provenance={"payslips.gross_pay": pay},
+                                answered=list(answered), confirmed=False, history=[], reported=False)
     if gaps(case):
         return Analysis((), ())
     impacts, quiet = [], []
@@ -131,7 +132,8 @@ def _analyze(draft_json: str, answered: tuple[str, ...]) -> Analysis:
 
 
 def analyze(case: Case) -> Analysis:
-    return _analyze(json.dumps(case.draft, sort_keys=True), tuple(sorted(case.answered)))
+    pay = source_of(case, "payslips.gross_pay")
+    return _analyze(json.dumps(case.draft, sort_keys=True), pay.model_dump_json(), tuple(sorted(case.answered)))
 
 
 def phase(case: Case) -> Phase:

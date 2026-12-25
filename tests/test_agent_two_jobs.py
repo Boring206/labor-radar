@@ -4,7 +4,7 @@ paid at the wrong rate."""
 import pytest
 
 from labor_radar import extraction
-from labor_radar.agent import tools
+from labor_radar.agent import questions, tools
 from labor_radar.agent.case import Case, facts_state, get_path, put_path, with_turn
 from labor_radar.agent.llm import ScriptedLLM, Step
 from labor_radar.agent.loop import run_turn
@@ -73,12 +73,15 @@ def say(case, text, *calls, quoted=None, **args):
     return case, result
 
 
-def claim(case, answers=ANSWERS):
+def checked(case, answers=ANSWERS):
     case = case.model_copy(deep=True)
     for path, value in answers.items():
         put_path(case.draft, path, value)
-    _, view = tools.call(case.model_copy(update={"confirmed": True}), "run_check", {}, Ctx(lang="zh-TW"))
-    return view["claim"]
+    return tools.call(case.model_copy(update={"confirmed": True}), "run_check", {}, Ctx(lang="zh-TW"))[1]
+
+
+def claim(case, answers=ANSWERS):
+    return checked(case, answers)["claim"]
 
 
 def assert_left_out(first, case, result):
@@ -351,7 +354,8 @@ def test_a_photo_from_a_shop_the_worker_did_not_name_is_stored_and_asked_about(m
 
 # ---------- one employer, a payslip for each month ----------
 
-OCTOBER, NOVEMBER = ("2026-10-01", "2026-10-31"), ("2026-11-01", "2026-11-30")
+SEPTEMBER, OCTOBER, NOVEMBER = (
+    ("2026-09-01", "2026-09-30"), ("2026-10-01", "2026-10-31"), ("2026-11-01", "2026-11-30"))
 
 
 def paid(monkeypatch, case, *slips):
@@ -363,11 +367,17 @@ def paid(monkeypatch, case, *slips):
     return case, result
 
 
+NO_PERIOD = {path: value for path, value in ANSWERS.items() if not path.startswith("period.")}
+
+
+def claimed(case, answers=ANSWERS):
+    owed = claim(case, answers)
+    return owed["required"], owed["paid"], owed["shortfall"]
+
+
 def settled(case, **period):
     """The amounts for the period the payslips gave, or for the one the worker gives."""
-    answers = {path: value for path, value in ANSWERS.items() if not path.startswith("period.")}
-    owed = claim(case, answers | {f"period.{edge}": day for edge, day in period.items()})
-    return owed["required"], owed["paid"], owed["shortfall"]
+    return claimed(case, NO_PERIOD | {f"period.{edge}": day for edge, day in period.items()})
 
 
 @pytest.fixture
@@ -421,9 +431,63 @@ def test_a_payslip_for_the_shifts_of_a_typed_pay_is_not_asked_about(monkeypatch,
     assert settled(case) == ("8,000", "8,000", "0") and "ask_worker" not in result
 
 
-def test_the_pay_of_a_month_without_shifts_cannot_hide_a_short_month(monkeypatch, breakfast):
-    _, result = paid(monkeypatch, breakfast, (7000, *OCTOBER), (8000, *NOVEMBER))
+def assert_names(told, *slips):
+    """One line for each payslip, with its dates and its amount."""
+    assert len(told) == len(slips)
+    assert all(str(part) in line for line, slip in zip(told, slips) for part in slip)
+
+
+@pytest.mark.parametrize("slips", [[(7000, *OCTOBER), (8000, *NOVEMBER)], [(8000, *NOVEMBER), (7000, *OCTOBER)]])
+def test_the_pay_of_a_month_without_shifts_cannot_hide_a_short_month(monkeypatch, breakfast, slips):
+    case, result = paid(monkeypatch, breakfast, *slips)
+    assert settled(case) == ("8,000", "7,000", "1000")
     assert any("2026-11-01" in ask for ask in result["ask_worker"])
+    for told in (result, tools.call(case, "next_questions", {}, Ctx(lang="zh-TW"))[1], checked(case, NO_PERIOD)):
+        assert_names(told["payslips_not_counted"], (8000, *NOVEMBER))
+
+
+def test_a_payslip_counts_once_the_shifts_of_its_month_arrive(monkeypatch, breakfast):
+    case, _ = paid(monkeypatch, breakfast, (7000, *OCTOBER), (8000, *NOVEMBER))
+    case, result = read(monkeypatch, case, schedule("晨光早餐店", 200, "06:00", "14:00", NEXT_MONTH))
+    assert settled(case) == ("16,000", "15,000", "1000") and "payslips_not_counted" not in result
+
+
+def test_payslips_that_all_miss_the_shifts_are_asked_about_and_the_wage_is_not_called_unpaid(monkeypatch, breakfast):
+    slips = [(3000, *SEPTEMBER), (3000, *NOVEMBER)]
+    case, result = paid(monkeypatch, breakfast, *slips)
+    assert_names(result["payslips_not_counted"], *slips)
+    assert_names(result["ask_worker"], *(days for _, *days in slips))
+    assert settled(case) == claimed(breakfast) == ("8,000", "8,000", "0")
+
+
+def test_a_lone_payslip_for_other_days_is_asked_about_and_nothing_is_checked(monkeypatch, breakfast):
+    case, result = paid(monkeypatch, breakfast, (3000, *NOVEMBER))
+    assert_names(result["payslips_not_counted"], (3000, *NOVEMBER))
+    assert_names(result["ask_worker"], NOVEMBER)
+    assert result["gaps"] and "claim" not in checked(case, NO_PERIOD)
+
+
+def test_a_monthly_wage_is_owed_without_shifts_so_every_payslip_counts(monkeypatch):
+    case, _ = say(Case(), "晨光早餐店月薪 30000 元，10/12 到 10/16 每天 06:00 到 14:00", {
+        "employer.name": "晨光早餐店", "employment.pay_basis": "monthly", "employment.agreed_wage": 30000,
+        "shifts": shifts("06:00", "14:00")})
+    case, result = paid(monkeypatch, case, (29000, *OCTOBER), (30000, *NOVEMBER))
+    assert settled(case) == ("60,000", "59,000", "1000") and "payslips_not_counted" not in result
+
+
+def test_the_assistant_may_name_the_payslip_that_is_not_counted_and_the_pay_that_is(monkeypatch, both_months):
+    case, _ = paid(monkeypatch, both_months, (7000, *OCTOBER), (8500, *NOVEMBER))
+    reply = "9/1 到 9/30 的薪資單 9,100 元還沒有算進去，算進去的是 15,500 元。那段時間有上班嗎？"
+    result, _, _ = turn(monkeypatch, case, payslip("晨光早餐店", 9100, *SEPTEMBER), "這是薪資單",
+                        Step.calling(("next_questions", {})), Step.saying(reply))
+    assert result.reply == reply
+
+
+def test_the_questions_do_not_depend_on_a_payslip_that_is_not_counted(monkeypatch):
+    ten_hours, _ = read(monkeypatch, Case(), schedule("晨光早餐店", 200, "06:00", "16:00"))
+    october, _ = paid(monkeypatch, ten_hours, (7000, *OCTOBER))
+    both, _ = paid(monkeypatch, october, (8000, *NOVEMBER))
+    assert questions.describe(both, "zh-TW") == questions.describe(october, "zh-TW")
 
 
 # ---------- the worker's answer ----------
