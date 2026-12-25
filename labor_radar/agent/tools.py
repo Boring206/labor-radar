@@ -34,6 +34,7 @@ from labor_radar.agent.case import (
     get_path,
     materialize,
     normalize_shift,
+    payslips_without_shifts,
     put_path,
     shift_key,
     source_of,
@@ -418,7 +419,14 @@ def _outcome(before: Case, after: Case, result: dict, lang: str) -> tuple[Case, 
         result["gaps"] = problems
     else:
         result["questions"] = _unanswered(questions.describe(after, lang))
-    return after, result
+    return after, result | _not_counted(after)
+
+
+def _not_counted(case: Case) -> dict:
+    """The payslips left out of the pay, so that the model can tell the worker which ones."""
+    told = [f"The payslip for {slip.period.start} to {slip.period.end}, {slip.gross_pay.normalize():f} NTD, is not counted "
+            f"as pay, because no shift on those days is stored. Tell the worker." for slip in payslips_without_shifts(case)]
+    return {"payslips_not_counted": told} if told else {}
 
 
 def _unanswered(described: dict) -> list[dict]:
@@ -570,10 +578,12 @@ def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
             pay = {"payslips.gross_pay": str(sum(slip.gross_pay for slip in slips)),
                    "period.start": min(slip.period.start for slip in slips).isoformat(),
                    "period.end": max(slip.period.end for slip in slips).isoformat()}
-            if len(slips) > 1:
-                asks += [f"Ask for the shifts from {period.start} to {period.end}. The pay of those days is counted, but "
-                         f"none of their shifts is stored." for period in without_shifts]
         _photo_set(new, pay, photo.model_copy(update={"slips": slips}), conflicts, rejected)
+        idle = payslips_without_shifts(new)
+        if idle or len(slips) > 1:
+            counted = "is not counted, because" if idle else "is counted, but"
+            asks += [f"Ask for the shifts from {period.start} to {period.end}. The pay of those days {counted} none of "
+                     f"their shifts is stored." for period in without_shifts]
     named = {"worker.name": (draft.worker_name or "").strip()[:100],
              "employer.name": "" if _names_another(case, name) else name}
     for path, value in named.items():
@@ -624,6 +634,7 @@ def next_questions(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
         result |= described | {"questions": _unanswered(described)}
         result["question_count"] = len(result["questions"])
     result["optional_missing"] = [p for p in ("payslips.gross_pay", "city") if get_path(case.draft, p) is None]
+    result |= _not_counted(case)
     ctx.ground(json.dumps(result, ensure_ascii=False), case)
     return case, result
 
@@ -672,7 +683,7 @@ def report_for(case: Case, lang: str) -> dict | None:
     them. Computed from the facts each time it is needed."""
     if not case.reported or questions.phase(case) is not Phase.REPORT:
         return None
-    return compact_view(report.render(assess(parse_record(materialize(case))), lang))
+    return compact_view(report.render(assess(parse_record(materialize(case))), lang)) | _not_counted(case)
 
 
 def run_check(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:

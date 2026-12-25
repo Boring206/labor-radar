@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
-from labor_radar.agent.case import FIELDS, Case
+from labor_radar.agent.case import FIELDS, Case, materialize, source_of
 
 LEGALITY_TERMS: dict[str, tuple[str, ...]] = {
     "verdict": ("違法", "非法", "不合法", "違反", "違規", "違背", "犯法", "觸法", "不合規", "不符合規定", "不符規定"),
@@ -247,7 +247,10 @@ def _typed_facts(draft: dict) -> str:
 
 
 def _worker_facts(case: Case) -> list[str]:
-    return [_typed_facts(case.draft), case.user_text()]
+    """The draft holds only the sum of all the payslips, so each payslip and the pay that counts are added."""
+    slips = [slip.model_dump_json() for slip in source_of(case, "payslips.gross_pay").slips]
+    counted = [str(slip["gross_pay"]) for slip in materialize(case).get("payslips", [])]
+    return [_typed_facts(case.draft), *slips, *counted, case.user_text()]
 
 
 def _stated(texts: Iterable[str], lang: str) -> set[Token]:
