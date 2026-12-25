@@ -23,6 +23,7 @@
   "ui.check.period_order": "Ngày kết thúc sớm hơn ngày bắt đầu.",
   "ui.check.shift_incomplete": "Ca số {row} chưa điền đủ ({date}). Vui lòng thêm ngày, giờ vào và giờ ra, hoặc xóa ca này.",
   "ui.check.shift_break": "Ca số {row} ({date}): thời gian nghỉ dài hơn thời gian làm.",
+  "ui.check.shift_same": "Ca số {row} ({date}): giờ vào và giờ ra giống nhau. Vui lòng kiểm tra lại.",
   "ui.check.shift_outside": "Ca số {row} ({date}) nằm ngoài thời gian ghi chép.",
   "ui.check.shift_overlap": "Ca số {row} ({date}) trùng giờ với ca số {other}.",
   "ui.check.failed": "Kiểm tra không thành công, có thể do mạng không ổn định. Dữ liệu bạn điền vẫn còn. Hãy bấm kiểm tra lại; nếu vẫn không được, hãy tải lại trang.",

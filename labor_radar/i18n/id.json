@@ -23,6 +23,7 @@
   "ui.check.period_order": "Tanggal selesai lebih awal daripada tanggal mulai.",
   "ui.check.shift_incomplete": "Shift ke-{row} belum lengkap ({date}). Isi tanggal, jam masuk, dan jam pulang, atau hapus shift ini.",
   "ui.check.shift_break": "Shift ke-{row} ({date}): waktu istirahat lebih lama daripada waktu kerja.",
+  "ui.check.shift_same": "Shift ke-{row} ({date}): jam masuk dan jam pulang sama. Periksa lagi.",
   "ui.check.shift_outside": "Shift ke-{row} ({date}) berada di luar periode catatan.",
   "ui.check.shift_overlap": "Shift ke-{row} ({date}) bertumpuk dengan shift ke-{other}.",
   "ui.check.failed": "Pemeriksaan gagal, mungkin karena jaringan tidak stabil. Data yang Anda isi masih ada. Tekan tombol periksa sekali lagi; jika tetap gagal, muat ulang halaman.",

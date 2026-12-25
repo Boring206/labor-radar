@@ -23,6 +23,7 @@
   "ui.check.period_order": "紀錄期間的結束日期比開始日期早。",
   "ui.check.shift_incomplete": "第 {row} 筆班次沒填完（{date}），請補上日期、上班和下班時間，不要的話按「刪除」。",
   "ui.check.shift_break": "第 {row} 筆班次（{date}）的休息時間比上班時間還長。",
+  "ui.check.shift_same": "第 {row} 筆班次（{date}）的上班和下班時間一樣，請再看一次。",
   "ui.check.shift_outside": "第 {row} 筆班次（{date}）不在紀錄期間裡。",
   "ui.check.shift_overlap": "第 {row} 筆班次（{date}）和第 {other} 筆的時間重疊。",
   "ui.check.failed": "檢查沒有成功，可能是網路不穩。你填的資料都還在，請再按一次「開始健檢」；還是不行就重新整理頁面。",

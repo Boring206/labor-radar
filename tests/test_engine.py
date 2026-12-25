@@ -78,6 +78,7 @@ def test_shift_rest_verdict_quotes_the_rotating_shift_answer_it_rests_on(sample)
     ({"period": {"start": "2026-10-18", "end": "2026-10-05"}}, "period"),
     ({"shifts": [{"date": "2026-11-01", "start": "09:00", "end": "12:00"}]}, "outside the period"),
     ({"shifts": [{"date": "2026-10-05", "start": "09:00", "end": "12:00", "break_minutes": 180}]}, "break"),
+    ({"shifts": [{"date": "2026-10-05", "start": "09:00", "end": "09:00"}]}, "same time"),
     ({"shifts": [{"date": "2026-10-05", "start": "09:00", "end": "12:00"},
                  {"date": "2026-10-05", "start": "11:00", "end": "13:00"}]}, "overlaps"),
     ({"surprise": 1}, "surprise"),

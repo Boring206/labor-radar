@@ -69,14 +69,15 @@ async function loadStats() {
   renderStats();
 }
 
-// Minutes from clocking in to clocking out, as the engine counts them: an end at or before the start runs past midnight.
+// Minutes from clocking in to clocking out, as the engine counts them: an end before the start runs past midnight.
+// The same time twice is 0, a slip of the finger and not a shift.
 function shiftSpan(row) {
   const value = (name) => row.querySelector(`[name=${name}]`).value;
   const [start, end] = [value("start"), value("end")];
   if (!start || !end) return null;
   const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   let span = toMin(end) - toMin(start);
-  if (span <= 0) span += 24 * 60;
+  if (span < 0) span += 24 * 60;
   return span;
 }
 
@@ -241,6 +242,7 @@ function formProblems() {
     if (missing.length === 3) return;
     const date = input("date").value;
     if (missing.length) return report(input(missing[0]), "shift_incomplete", { row: index + 1, date: date || "—" });
+    if (shiftSpan(row) === 0) return report(input("end"), "shift_same", { row: index + 1, date });
     if (shiftMinutes(row) <= 0) return report(input("break_minutes"), "shift_break", { row: index + 1, date });
     if (start && end && start <= end && (date < start || date > end)) report(input("date"), "shift_outside", { row: index + 1, date });
     const from = Date.parse(`${date}T${input("start").value}Z`);

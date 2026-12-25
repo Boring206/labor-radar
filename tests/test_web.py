@@ -150,5 +150,5 @@ def test_every_mistake_the_form_reports_is_written_in_the_workers_language(lang)
     own = json.loads((web.HERE / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
     script = (web.HERE / "static" / "app.js").read_text(encoding="utf-8")
     keys = {f"ui.check.{k}" for k in re.findall(r'report\([^\n]*?, "(\w+)"', script)} | {"ui.check.failed", "ui.upload.failed"}
-    assert len(keys) == 9
+    assert len(keys) == 10
     assert keys <= set(own)

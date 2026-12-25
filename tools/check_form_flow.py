@@ -38,7 +38,8 @@ def one_company(browser, url, expect) -> None:
     expect("an empty form names the wage, the period and the half-filled shift", len(errors()) == 3, errors())
     expect("the messages are not the server's English", not any("Input should" in e for e in errors()), errors())
 
-    for name, value, word in (("end", "", "沒填完"), ("break_minutes", "900", "休息時間"),
+    start = page.evaluate("meta.sample.shifts[0].start")
+    for name, value, word in (("end", "", "沒填完"), ("end", start, "下班時間一樣"), ("break_minutes", "900", "休息時間"),
                               ("date", "2026-11-30", "不在紀錄期間")):
         sample()
         edit(0, name, value)

@@ -100,7 +100,7 @@ class RecordIn(_Strict):
 def _shift(raw: ShiftIn) -> Shift:
     start = datetime.combine(raw.date, raw.start)
     end = datetime.combine(raw.date, raw.end)
-    if end <= start:
+    if end < start:
         end += timedelta(days=1)
     return Shift(start=start, end=end, break_minutes=raw.break_minutes)
 
@@ -137,7 +137,9 @@ def parse_record(data: object) -> WorkRecord:
     for index, shift in enumerate(shifts):
         if shift.workday not in period:
             problems.append(f"shift on {shift.workday} is outside the period {period.start}..{period.end}")
-        if shift.break_minutes * 60 >= (shift.end - shift.start).total_seconds():
+        if shift.start == shift.end:
+            problems.append(f"shift on {shift.workday}: starts and ends at the same time")
+        elif shift.break_minutes * 60 >= (shift.end - shift.start).total_seconds():
             problems.append(f"shift on {shift.workday}: break is as long as the shift")
         if index and shift.start < shifts[index - 1].end:
             problems.append(f"shift starting {shift.start:%Y-%m-%d %H:%M} overlaps the previous shift")
