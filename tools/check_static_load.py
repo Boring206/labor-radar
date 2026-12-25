@@ -8,6 +8,7 @@ Exit code 0 when every check passes; each failure is printed.
 import argparse
 import functools
 import http.server
+import re
 import sys
 import tempfile
 import threading
@@ -44,6 +45,8 @@ def engine_cut_off(browser, base: str, check) -> None:
         if held:
             break
         page.wait_for_timeout(100)
+    waiting = page.locator("body > [role=status]").last.inner_text()
+    check(waiting and not re.search(r"\d", waiting), f"engine on its way: the page names no number of seconds {waiting!r}")
     held[0].abort("connectionreset")
     said = page.inner_text("#errors") if settled(page, "#errors", 10000) else ""
     check(NOT_LOADED in said, f"engine cut off: the page says the download failed {said!r}")

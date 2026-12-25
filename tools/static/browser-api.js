@@ -6,10 +6,10 @@
   const UNDERSTOOD = new Set(["clear", "partly", "unclear"]);
   const STUCK = new Set(["hours", "wage", "holiday", "result", "next_step", "none"]);
   const WAIT = {
-    "zh-TW": "第一次使用，正在手機上準備檢查程式（約 10–20 秒）…",
-    vi: "Lần đầu dùng: đang chuẩn bị công cụ kiểm tra trên máy của bạn (khoảng 10–20 giây)…",
-    id: "Pertama kali: sedang menyiapkan alat pemeriksa di perangkat Anda (sekitar 10–20 detik)…",
-    th: "ใช้ครั้งแรก: กำลังเตรียมตัวตรวจบนเครื่องของคุณ (ประมาณ 10–20 วินาที)…",
+    "zh-TW": "第一次要下載計算程式，網路慢時會久一點，請不要關掉…",
+    vi: "Lần đầu cần tải chương trình tính toán. Mạng chậm thì sẽ lâu hơn một chút, xin đừng đóng trang này…",
+    id: "Pertama kali perlu mengunduh program penghitung. Kalau jaringan lambat, akan sedikit lebih lama. Jangan tutup halaman ini…",
+    th: "ครั้งแรกต้องดาวน์โหลดโปรแกรมคำนวณ ถ้าเน็ตช้าจะใช้เวลานานขึ้น กรุณาอย่าปิดหน้านี้…",
   };
   const realFetch = window.fetch.bind(window);
   const workerUrl = new URL("static/engine-worker.js?v=2", SITE);
