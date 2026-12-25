@@ -223,7 +223,8 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
       // The company shown was opened for something: a photo that does not fit its namesake is for this one.
       if (isBlank(here) && otherWage(jobs[match])) return "wage";
       if (isBlank(here) && otherHours(jobs[match])) return "day";
-      return exact === undefined ? "alike" : "same";
+      // Shops of one chain print the same name, so a photo that does not fit may be split off from its namesake too.
+      return exact === undefined || otherWage(jobs[match]) || otherHours(jobs[match]) ? "alike" : "same";
     }
     if (isBlank(here)) return "blank";
     if (isNews && samples.some(untouched)) return "sample";

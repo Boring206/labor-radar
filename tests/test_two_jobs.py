@@ -313,6 +313,20 @@ def test_a_branch_with_other_hours_goes_to_the_company_that_was_just_opened():
     assert [short(record) for record in after["form"]] == [550, 550]
 
 
+@pytest.mark.parametrize("wage, owed", [(190, [550, 300]), (185, [550, 550])])
+def test_a_namesake_that_does_not_fit_joins_until_the_worker_splits_it(wage, owed):
+    form, other = read(tea()), tea(start="07:00", end="12:00", hourly_wage=wage)
+    joined = place(other, form)
+    # With one company on the form, the page offers "another company" for "alike" and nothing for "same".
+    assert (joined["rule"], shifts(joined["form"])) == ("alike", [20])
+    assert [short(record) for record in place(other, form, choice="new")["form"]] == owed
+
+
+def test_a_raise_leaves_the_same_company_on_the_form():
+    raised = place(tea(days=NOVEMBER_DAYS, hourly_wage=190), read(tea()))
+    assert [short(record) for record in raised["form"]] == [2 * 50 * (196 - 190)]
+
+
 def test_a_photo_that_went_to_its_namesake_can_go_to_the_company_that_was_just_opened():
     [shop] = read(tea())
     later = tea(days=NOVEMBER_DAYS)
