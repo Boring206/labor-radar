@@ -515,16 +515,21 @@ def _photo_set(case: Case, values: dict[str, Any], photo: Provenance, conflicts:
         case.provenance[path] = photo
 
 
+def _adds_up(a: PaySlipIn, b: PaySlipIn) -> bool:
+    """The two pay different days. Payslips for the two halves of a month may both print the day between them."""
+    first, second = sorted((a.period, b.period), key=lambda period: (period.start, period.end))
+    return first.end < second.start or first.start < first.end == second.start < second.end
+
+
 def _payslips(kept: list[PaySlipIn], draft: extraction.Draft) -> list[PaySlipIn]:
-    """`kept` and this payslip, which comes last. It takes the place of those it shares a day with, so that a payslip
+    """`kept` and this payslip, which comes last. It takes the place of those that pay the same days, so that a payslip
     sent twice or corrected counts once. [] when its dates cannot be used."""
     try:
         this = PaySlipIn.model_validate({"period": {"start": draft.pay_period_start, "end": draft.pay_period_end},
                                          "gross_pay": draft.gross_pay})
     except ValueError:
         return []
-    others = [slip for slip in kept if slip.period.end < this.period.start or this.period.end < slip.period.start]
-    return [*others, this][-MAX_PAYSLIPS:]
+    return [*(slip for slip in kept if _adds_up(slip, this)), this][-MAX_PAYSLIPS:]
 
 
 def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:

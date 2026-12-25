@@ -412,6 +412,18 @@ def test_a_payslip_sent_again_or_corrected_counts_once(monkeypatch, breakfast, s
     assert settled(case) == ("8,000", "8,000", "0") and "ask_worker" not in result
 
 
+FIRST_HALF, SECOND_HALF = ("2026-10-01", "2026-10-14"), ("2026-10-14", "2026-10-31")
+
+
+@pytest.mark.parametrize("slips", [
+    [(4800, *FIRST_HALF), (3200, *SECOND_HALF)], [(3200, *SECOND_HALF), (4800, *FIRST_HALF)],
+    [(4800, *FIRST_HALF), (3200, *SECOND_HALF), (3200, *SECOND_HALF)],
+    [(4000, *FIRST_HALF), (3200, *SECOND_HALF), (4800, *FIRST_HALF)]])
+def test_the_two_halves_of_a_month_may_both_print_the_day_between_them(monkeypatch, breakfast, slips):
+    case, result = paid(monkeypatch, breakfast, *slips)
+    assert settled(case) == ("8,000", "8,000", "0") and "ask_worker" not in result
+
+
 def test_payslips_without_dates_are_asked_about(monkeypatch, both_months):
     case, result = paid(monkeypatch, both_months, (8000,), (8000,))
     assert any("month" in ask for ask in result["ask_worker"])
