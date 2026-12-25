@@ -50,6 +50,14 @@ def one_company(browser, url, expect) -> None:
     expect("tapping the message goes to the field", page.evaluate("document.activeElement.name") == "date")
 
     sample()
+    for box in (page.locator("#agreed_wage"), page.locator("#shift-rows [name=break_minutes]").first):
+        box.click()
+        before, top = box.input_value(), page.evaluate("scrollY")
+        page.mouse.wheel(0, 200)
+        page.wait_for_timeout(400)
+        expect("the mouse wheel scrolls the page and leaves the number it is on",
+               box.input_value() == before and page.evaluate("scrollY") > top, (before, box.input_value()))
+
     first = page.evaluate("readForm().shifts[0]")
     page.evaluate("$('shift-rows').append(shiftRow(readForm().shifts[0]))")
     check("#errors li")

@@ -735,6 +735,10 @@ async function init() {
     if (e.target === $("json")) { jsonEdited = true; settlePlaced(); }
     else if (e.target !== $("photo")) formEdited();
   });
+  // Some browsers change a focused number box when the page is scrolled over it, and the amount would change unseen.
+  document.addEventListener("wheel", () => {
+    if (document.activeElement?.type === "number") document.activeElement.blur();
+  }, { passive: true });
   $("add-shift").addEventListener("click", () => $("shift-rows").append(shiftRow()));
   $("add-job").addEventListener("click", addJob);
   $("remove-job").addEventListener("click", askRemove);
