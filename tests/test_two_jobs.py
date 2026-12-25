@@ -687,6 +687,20 @@ def test_a_month_that_the_worker_takes_off_the_form_does_not_pay_for_the_other()
     assert (received(job["record"]), short(job["record"])) == (9250, 50 * (196 - 185))
 
 
+def test_a_photo_goes_to_the_namesake_that_it_fits_whichever_one_is_shown():
+    branch = tea(start="07:00", end="12:00", hourly_wage=190)
+    by_wage = place(branch, read(tea()), choice="new")["form"]
+    after = place(paid(OCTOBER), by_wage, current=1)
+    assert (after["rule"], after["current"]) == ("same", 0)
+    assert [short(record) for record in after["form"]] == [550, 300]
+    # One wage at both: the hours tell them apart.
+    by_hours = place(tea(start="07:00", end="12:00"), read(tea()), choice="new")["form"]
+    after = place(tea(gross_pay=9250), by_hours, current=1)
+    assert (after["current"], shifts(after["form"])) == (0, [10, 10])
+    # A photo that fits neither stays with the one that is shown.
+    assert place(paid(OCTOBER, hourly_wage=200), by_wage, current=1)["current"] == 1
+
+
 # ---------- the dates a company added by hand starts with ----------
 
 def test_the_dates_carried_over_give_way_to_shifts_on_other_dates(sample):
