@@ -84,6 +84,19 @@ def test_the_refusal_says_where_to_check_the_second_employer_with_the_words_on_t
     assert CATALOGS[lang]["agent.new"] in result["error"] and CATALOGS[lang]["agent.tab.form"] in result["error"]
 
 
+def test_a_wage_typed_with_the_second_employers_photo_is_not_stored(monkeypatch, breakfast):
+    wage = {"path": "employment.agreed_wage", "value": 230, "quote": "時薪230"}
+    result, _, _ = turn(monkeypatch, breakfast, STORE, "這是我另一份工作的班表，時薪230",
+                        Step.calling(("set_facts", {"facts": [wage]})), Step.saying("這張是另一家的，沒有存進來。"))
+    assert facts_state(result.case) == facts_state(breakfast)
+
+
+def test_the_model_is_told_not_to_write_a_shop_name_whose_number_the_guard_stops(monkeypatch, breakfast):
+    _, digits = read(monkeypatch, breakfast, schedule("7-ELEVEN 信義門市", 200, "18:00", "23:00"))
+    _, plain = read(monkeypatch, breakfast, STORE)
+    assert "Do not write 7-ELEVEN 信義門市" in digits["error"] and "Do not write" not in plain["error"]
+
+
 # ---------- one employer under two names ----------
 
 @pytest.mark.parametrize("first, second", [

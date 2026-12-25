@@ -69,6 +69,9 @@ class Ctx:
     today: date = field(default_factory=date.today)
     grounded: list[Grounded] = field(default_factory=list)
     """Text a tool produced from the engine or the law. The guard accepts its numbers."""
+    refused: extraction.Draft | None = None
+    """What the attached photo says when it names another employer. The same message may say that both names are
+    one employer. Until it does, what the worker typed with the photo is about that other employer too."""
 
     def ground(self, text: str, case: Case | None = None) -> None:
         """Text derived from `case` vouches for its numbers only while those facts hold."""
@@ -110,6 +113,51 @@ def _quote_problem(quote: Any, case: Case) -> str | None:
         return ("quote must be copied exactly from the message the worker just typed; do not paraphrase or "
                 "translate it, and do not quote an earlier message or a tapped option")
     return None
+
+
+def _employer_key(name: str) -> str:
+    kept = (c for c in _squash(name) if unicodedata.category(c)[0] not in "PSZC")
+    return "".join(kept).replace("臺", "台")
+
+
+def _same_employer(case: Case, name: str | None) -> bool | None:
+    """None when either name is missing. A name inside the other is one employer: 小明商行 and 小明商行信義店."""
+    known, other = (_employer_key(n or "") for n in (get_path(case.draft, "employer.name"), name))
+    return known in other or other in known if known and other else None
+
+
+def _has(case: Case, *paths: str) -> bool:
+    return any(get_path(case.draft, path) not in (None, []) for path in paths)
+
+
+def _is_other_employer(case: Case, name: str | None) -> bool:
+    return (_same_employer(case, name) is False
+            and _has(case, "shifts", "payslips.gross_pay", "employment.agreed_wage"))
+
+
+def _employer_problem(case: Case, name: str | None, args: dict, ctx: Ctx) -> str | None:
+    """A case has one wage, so a second employer's shifts would be paid at the first one's. Only the worker can
+    say that two names are one employer."""
+    if not _is_other_employer(case, name):
+        return None
+    quote = args.get("same_employer_quote")
+    if quote and not (problem := _quote_problem(quote, case)):
+        return None
+    known, name = get_path(case.draft, "employer.name"), name.strip()[:100]
+    message = (
+        f"nothing was stored: this is about {name}, and this conversation checks {known}. One conversation checks "
+        f"one employer, because one wage is used for every shift. If the worker's message says that both names are "
+        f"one employer, call this tool again now with same_employer_quote. If not, tell the worker both names and "
+        f"how to go on. Same employer: they say so, and attach the photo again if there was one. Another job: finish "
+        f"{known} here, print the result, then press 「{t(ctx.lang, 'agent.new')}」, which clears this conversation, "
+        f"and send {name} there. The 「{t(ctx.lang, 'agent.tab.form')}」 tab also takes each employer's shifts "
+        f"separately.")
+    if quote:
+        message += f" same_employer_quote was not accepted: {problem}."
+    if stopped := [n for n in (name, known) if guard.check(n, case, None, (), ctx.lang)]:
+        message += (f" Do not write {' or '.join(stopped)} in the reply, because the number in the name is stopped. "
+                    f"Call it the shop in this photo, or the shop checked here.")
+    return message
 
 
 def _number_problem(path: str, value: Any, quote: str) -> str | None:
@@ -228,6 +276,12 @@ def set_facts(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
     facts = args.get("facts")
     if not isinstance(facts, list) or not 0 < len(facts) <= MAX_FACTS:
         return _error(case, f"facts must be a list of 1 to {MAX_FACTS} items {{path, value, quote}}")
+    names = [f.get("value") for f in facts if isinstance(f, dict) and f.get("path") == "employer.name"]
+    if ctx.refused is not None:
+        names.append(ctx.refused.employer_name)
+    for name in names:
+        if isinstance(name, str) and (problem := _employer_problem(case, name, args, ctx)):
+            return _error(case, problem)
     new = case.model_copy(deep=True)
     applied, rejected = [], []
     # A changed shift arrives as a removal and an addition. Removing second would delete the new one too.
@@ -280,10 +334,16 @@ def _photo_set(case: Case, values: dict[str, Any], conflicts: list, rejected: li
 def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
     if ctx.attachment is None:
         return _error(case, "no file is attached to this message")
-    try:
-        draft = extraction.extract(ctx.attachment.data, ctx.attachment.mime, ctx.today)
-    except extraction.ExtractionError as error:
-        return _error(case, str(error))
+    draft = ctx.refused
+    if draft is None:
+        try:
+            draft = extraction.extract(ctx.attachment.data, ctx.attachment.mime, ctx.today)
+        except extraction.ExtractionError as error:
+            return _error(case, str(error))
+    if problem := _employer_problem(case, draft.employer_name, args, ctx):
+        ctx.refused = draft
+        return _error(case, problem)
+    ctx.refused = None
     new = case.model_copy(deep=True)
     conflicts: list = []
     rejected: list = []
@@ -310,9 +370,20 @@ def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
         period = ({"period.start": draft.pay_period_start.isoformat(), "period.end": draft.pay_period_end.isoformat()}
                   if draft.pay_period_start and draft.pay_period_end else {})
         _photo_set(new, {"payslips.gross_pay": draft.gross_pay, **period}, conflicts, rejected)
-    for path, name in (("worker.name", draft.worker_name), ("employer.name", draft.employer_name)):
+    employer = None if _is_other_employer(case, draft.employer_name) else draft.employer_name
+    for path, name in (("worker.name", draft.worker_name), ("employer.name", employer)):
         if name and name.strip():
             _photo_set(new, {path: name.strip()[:100]}, conflicts, rejected)
+    asks = []
+    if _has(case, "shifts", "payslips.gross_pay") and _same_employer(case, draft.employer_name) is None:
+        asks.append(f"Ask whether this photo and the data stored earlier are both from "
+                    f"{get_path(new.draft, 'employer.name') or 'one employer'}. One of them names no employer, and "
+                    f"they are now added together. If they are two jobs, tell the worker to press "
+                    f"「{t(ctx.lang, 'agent.new')}」 and send one employer per conversation.")
+    before, after = (get_path(c.draft, "employment.agreed_wage") for c in (case, new))
+    if before not in (None, after):
+        asks.append(f"Ask which wage is right. This photo says {after:g}, which replaced the wage stored earlier, and "
+                    f"one wage is used for every shift.")
     result = {
         "document_type": draft.document_type,
         "shifts_in_document": len(draft.shifts),
@@ -323,7 +394,7 @@ def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
         "rejected": rejected,
         "reminder": "the worker's message may state facts the document does not show; store them with set_facts "
                     "before you reply",
-    }
+    } | ({"ask_worker": asks} if asks else {})
     return _outcome(case, new, result, ctx.lang)
 
 
@@ -447,13 +518,20 @@ _VALUE_GUIDE = " ".join(
     f"{q.path} ({questions.question_text('zh-TW', q)}) " + ", ".join(
         f"{o} = {questions.option_label('zh-TW', q, o)}" for o in (*q.options, "unknown")) + "."
     for q in questions.QUESTIONS)
+_SAME_EMPLOYER = {"same_employer_quote": {
+    "type": "STRING",
+    "description": "only when the worker says in this message that two names are the same employer, or corrects the "
+                   "employer's name: those words, copied exactly"}}
 TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
     Tool("read_document",
          "Read the schedule, clock record or payslip photo attached to this message and add what it shows to "
-         "the facts. It only transcribes. Call it once when a file is attached.",
-         _object({}), read_document, needs_attachment=True),
+         "the facts. It only transcribes. Call it once when a file is attached. One conversation checks one "
+         "employer, so a document that names another one is not stored.",
+         _object(_SAME_EMPLOYER), read_document, needs_attachment=True),
     Tool("set_facts",
-         "Store facts the worker stated in this message. quote must be copied exactly from the worker's words "
+         "Store facts the worker stated in this message. One conversation checks one employer: never store another "
+         "job's wage or shifts. employer.name is the name of the shop or company, not a kind of shop such as 超商. "
+         "quote must be copied exactly from the worker's words "
          "in this message, and for a number it must contain that number. Enum "
          "fields accept only their listed values. A shift is {date: YYYY-MM-DD, start: HH:MM, end: HH:MM, "
          "break_minutes}; an end earlier than the start means the shift ends the next day. For path "
@@ -468,7 +546,7 @@ TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
              "path": {"type": "STRING", "enum": _PATHS},
              "value": {"description": "a string, number, boolean or list, as the path requires"},
              "quote": {"type": "STRING", "description": "the worker's own words, copied exactly"},
-         }, ("path", "value", "quote"))}}, ("facts",)), set_facts),
+         }, ("path", "value", "quote"))}, **_SAME_EMPLOYER}, ("facts",)), set_facts),
     Tool("next_questions",
          "List what is still missing and the questions whose answer would change the result. The page "
          "shows the first one with its options as buttons.", _object({}), next_questions),
