@@ -636,6 +636,41 @@ def test_two_payslips_that_share_the_day_between_them_both_count(slips):
     assert (float(received(job["record"])), short(job["record"])) == (6400, 0)
 
 
+def half_months(split):
+    """The dates on two payslips in a row that both print the day `split`."""
+    return ({"pay_period_start": "2026-10-01", "pay_period_end": split},
+            {"pay_period_start": split, "pay_period_end": "2026-12-01" if split > "2026-10-31" else "2026-10-31"})
+
+
+@pytest.mark.parametrize("days, left, shortfall", [
+    ((2, 5, 6, 7, 8, 9, 12, 13, 14, 15), ["2026-10-15"], 550),
+    ((15, 16, 19, 20, 21, 22, 23, 24, 27, 28), ["2026-10-01"], 550),
+    ((1, 2, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 27, 28), [], 1100),
+    ((15,), [], 0),
+])
+def test_a_shift_on_the_day_two_payslips_share_is_for_the_one_with_other_shifts(days, left, shortfall):
+    [job] = sent(tea(days=[f"2026-10-{day:02}" for day in days]), *map(paid, half_months("2026-10-15")))
+    assert ([slip["period"]["start"] for slip in job["left"]], short(job["record"])) == (left, shortfall)
+    assert float(received(job["record"])) == 9250 * (2 - len(left))
+
+
+def test_a_shift_on_a_shared_day_keeps_its_pay_when_only_the_payslips_further_away_have_others():
+    weeks = [{"pay_period_start": f"2026-10-{day:02}", "pay_period_end": f"2026-10-{day + 7:02}"} for day in (1, 8, 15, 22)]
+    [job] = sent(tea(days=["2026-10-05", "2026-10-15", "2026-10-27"]), *(paid(week, 980) for week in weeks))
+    assert (job["left"], short(job["record"])) == ([], 0)
+
+
+def test_a_monthly_payslip_that_shares_only_its_last_day_with_the_form_stays_out():
+    month = {"hourly_wage": None, "monthly_wage": 30000}
+    october, november = half_months("2026-11-01")
+    photos = tea(days=NOVEMBER_DAYS, **month), paid(october, 29000, **month), paid(november, 29000, **month)
+    [job] = sent(*photos, typed=dates_typed(NOVEMBER))
+    assert [(slip["period"]["start"], slip["outside"]) for slip in job["left"]] == [("2026-10-01", True)]
+    assert short(job["record"]) == 1000
+    [job] = sent(*photos, typed=dates_typed(october))
+    assert ([slip["period"]["start"] for slip in job["left"]], float(received(job["record"]))) == (["2026-11-01"], 29000)
+
+
 def long_days(days, **more):
     return tea(shifts=[{"date": day, "start": "09:00", "end": "20:00", "break_minutes": 60} for day in days], **more)
 

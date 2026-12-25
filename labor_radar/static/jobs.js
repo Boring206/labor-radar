@@ -190,7 +190,8 @@ function gapDates(shifts, periods) {
 
 // What a check sends, the payslips that it leaves out, and the dates that it takes as not paid yet. An hourly wage is
 // owed for the shifts listed, so a payslip for dates without a single one would count as pay for the others. A monthly
-// wage is owed for the dates on the form, with or without shifts, so only a payslip `outside` them stays out. A figure
+// wage is owed for the dates on the form, with or without shifts, so only a payslip `outside` them stays out. A day
+// that two payslips share is for the one that has other days as well, or for both where neither has. A figure
 // that the worker typed is his own. Without a payslip that counts, the pay is taken to be the agreed wage. `moved` is
 // what the payslips print where the pay counts for the dates on the form instead: only the worker knows whether they were
 // misread or are for another month. `gaps` is where the pay may be for shifts that are not on the form.
@@ -202,8 +203,16 @@ function checkRecord(job) {
     return { record, left: [], unpaid: [], moved: samePay(job) ? movedOff(job) : [], gaps: gaps(record.payslips) };
   }
   const outside = job.pay_basis !== "hourly";
-  const counts = (slip) => (outside ? !apart(slip.period, record.period)
-    : !dated(slip.period) || record.shifts.some(({ date }) => covers(slip, date)));
+  const { period } = record;
+  const dates = record.shifts.map(({ date }) => date);
+  const beside = (slip, test) => job.slips.some((other) => follows(other.period, slip.period) && test(other));
+  // Only the first or the last day of the form is in the payslip.
+  const edge = (slip) => slip.period.end === period.start || slip.period.start === period.end;
+  const own = (slip) => (outside ? !apart(slip.period, period) && !edge(slip)
+    : dates.some((date) => covers(slip, date) && !beside(slip, (other) => covers(other, date))));
+  const counts = (slip) => (outside ? !apart(slip.period, period) && !(beside(slip, own) && edge(slip))
+    : !dated(slip.period) || dates.some((date) => covers(slip, date)
+      && !beside(slip, (other) => covers(other, date) && own(other))));
   const counted = job.slips.filter(counts);
   record.payslips = counted.length ? [{ ...record.payslips[0], gross_pay: paidIn(counted) }] : [];
   return { record, left: job.slips.filter((slip) => !counts(slip)).map((slip) => ({ ...slip, outside })),
