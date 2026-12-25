@@ -6,7 +6,7 @@ from itertools import pairwise
 import pytest
 from conftest import make, make_month, run
 
-from labor_radar import paperwork
+from labor_radar import paperwork, report
 from labor_radar.i18n import CATALOGS
 from labor_radar.rules.core import Verdict
 
@@ -110,6 +110,18 @@ def test_an_open_fact_says_what_happened_and_what_to_find_out(data, fact, ask):
 def test_wages_are_ticked_only_when_a_shortfall_was_worked_out(data, box):
     draft = paperwork.mediation_draft(run(data))
     assert f"  {box} 工資（例：加班費）" in draft
+
+
+def test_the_day_taken_as_the_rest_day_is_not_called_the_shortest_when_another_day_was_shorter():
+    shifts = [*_every_day("2026-11-02", "2026-11-06", "09:00", "18:00", 60),
+              ("2026-11-07", "09:00", "13:00"), ("2026-11-08", "09:00", "15:00")]
+    a = run(make(shifts, "2026-11-01", "2026-11-30", pay_basis="monthly", agreed_wage=36000))
+    assert "2026-11-08 所在之週 7 日都有出勤，沒有例假。以該日（出勤 6 小時）" in paperwork.mediation_draft(a)
+    for lang, shortest in {"zh-TW": "工時最短的一天（2026-11-08", "vi": "ít nhất trong tuần đó (2026-11-08",
+                           "id": "paling sedikit di minggu itu (2026-11-08",
+                           "th": "น้อยที่สุดในสัปดาห์นั้น (2026-11-08"}.items():
+        text = "\n".join(card["explanation"] for card in report.render(a, lang)["violations"])
+        assert "2026-11-08" in text and shortest not in text, lang
 
 
 def test_the_sample_draft_lists_the_rotating_shift_question_as_the_open_fact(sample):

@@ -40,7 +40,7 @@ STORY = {
     ("rest_break", "no_break"): "{dates} 各日連續工作逾 4 小時（最長 {longest} 小時），班次紀錄未記載休息時間。",
     ("rest_break", "short_break"): "{dates} 各日有記載休息時間，但合計長度少於每工作 4 小時休息 30 分鐘。",
     ("regular_leave", "over_6"): "{first} 至 {last} 連續出勤 {days} 日，超過 6 日。",
-    ("regular_leave", "worked_pay"): "{date} 所在之週 7 日都有出勤，沒有例假。該日工時最短（{hours} 小時），以該日作為例假出勤計算。",
+    ("regular_leave", "worked_pay"): "{date} 所在之週 7 日都有出勤，沒有例假。以該日（出勤 {hours} 小時）作為例假出勤計算。",
     ("rest_day_pay", "inferred"): "{date} 所在之週休息不足 2 日，{date} 出勤 {hours} 小時應屬休息日工作，請求依第 24 條第 2 項給付休息日工資。",
     ("rest_day_pay", "inferred_assumed"): "以{weekday}為 7 日週期起日計算，{date} 所在之週休息不足 2 日，{date} 出勤 {hours} 小時應屬休息日工作，請求依第 24 條第 2 項給付休息日工資。",
     ("holiday_pay", "worked"): "{date}（{holiday}）出勤 {hours} 小時，請求依第 39 條加倍發給工資。",
