@@ -345,7 +345,8 @@ def test_typed_data_is_stored_once_the_worker_says_it_is_the_same_employer(namel
     assert "error" not in result and len(case.draft["shifts"]) == 10
 
 
-@pytest.mark.parametrize("before, now", [((), "是同一家"), (("是同一家",), "已附上：IMG_1234.png")])
+@pytest.mark.parametrize("before, now", [((), "是同一家"), (("是同一家",), "已附上：IMG_1234.png"),
+                                         (("是同一家",), "這是十月的班表")])
 def test_the_photo_is_stored_when_it_is_attached_again(monkeypatch, breakfast, before, now):
     asked, _ = read(monkeypatch, breakfast, STORE)
     for text in before:

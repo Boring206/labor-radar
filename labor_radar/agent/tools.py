@@ -10,6 +10,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -132,13 +133,30 @@ def _bare(text: str) -> str:
 
 SAME_EMPLOYER = {_bare(catalog["agent.same_employer"]) for catalog in CATALOGS.values()}
 DENIAL = r"(?:不|không|bukan|tidak|ไม่)(?:是|phải|là|ใช่)*"
+TAKES_BACK = re.compile("不|錯|không|nhầm|sai|bukan|tidak|salah|ไม่|ผิด")
+ANOTHER_JOB = re.compile(
+    "(?:另外?[一那]?|還有一|第二)[份個](?:工作|打工|兼差|兼職)|(?:另外?[一那]?|第二)[家間]|(?<![特個分])別(?:的工作|[家間])"
+    "|(?:côngviệc|việclàm|(?<!làm)việc|côngty|chỗlàm(?:việc)?)(?:khác|nữa|thứhai)"
+    "|(?:pekerjaan|perusahaan|tempatkerja)(?:lain|kedua)|งานอื่น|อีกงาน|งานที่(?:สอง|2)|บริษัทอื่น|อีกบริษัท")
+"""How a worker says that data is another job's. Matched on `_squash` text, so it holds no spaces."""
+JOB_DATA = ("shifts", "payslips.gross_pay", "employment.agreed_wage")
 
 
 def _says(text: str, words: str) -> bool:
-    """The worker typed these words and did not deny them: 不是同一家 holds 是同一家 too."""
+    """The worker typed these words, and they are not a no: 不是同一家 holds 是同一家 too, and 是另一家 is a no."""
     text, words = _bare(text), _bare(words)
-    return bool(words) and not re.match(DENIAL, words) and any(
+    return bool(words) and not re.match(DENIAL, words) and not ANOTHER_JOB.search(words) and any(
         not re.search(f"{DENIAL}$", text[:found.start()]) for found in re.finditer(re.escape(words), text))
+
+
+def _agrees(text: str, quote: Any) -> bool:
+    """The worker answers that it is the same employer. 不，是同一家 is a yes, so its last clause is read alone too."""
+    clauses = [clause for part in re.split(r"[,，.。;；!！\n]", text) if (clause := _bare(part))]
+    return bool({_bare(text), *clauses[-1:]} & SAME_EMPLOYER) or (isinstance(quote, str) and _says(text, quote))
+
+
+def _another_job(case: Case) -> bool:
+    return ANOTHER_JOB.search(_squash(case.typed_now())) is not None
 
 
 def _has(case: Case, *paths: str) -> bool:
@@ -184,17 +202,24 @@ def _adds_work(start: Case, new: Case) -> bool:
     return _more_shifts(start, new) or pay not in (None, get_path(start.draft, "payslips.gross_pay"))
 
 
-def _in_doubt(start: Case, new: Case, name: str, wage: Any, *, printed: bool) -> bool:
-    """Whether what this message adds to `start` may be another job's. One wage pays every shift, so once there are
-    shifts two signs of three are enough: the employer is not known to be the same, shifts or a payslip are added,
-    the wage differs."""
+def _in_doubt(start: Case, new: Case, name: str, wage: Any, *, printed: bool, another: bool) -> bool:
+    """Whether what this message adds to `start` may be another job's. `another` means that the worker says so. One wage
+    pays every shift, so once there are shifts two signs of three are enough: the employer is not known to be the same,
+    shifts or a payslip are added, the wage differs."""
+    key = _bare(name)
+    if printed and key and key in _employers(start):
+        return False
+    if another and _has(start, *JOB_DATA) and new.draft != start.draft:
+        return True
     adds, agreed = _adds_work(start, new), get_path(start.draft, "employment.agreed_wage")
+    # While a question is open, data that names no employer may be either job's.
+    if not key and (adds or wage not in (None, agreed)) and start.pending() is not None:
+        return True
     other_wage = None not in (agreed, wage) and wage != agreed
     if _names_another(start, name):
         renamed = get_path(new.draft, "employer.name") != get_path(start.draft, "employer.name")
         return printed or adds or other_wage or renamed
-    key = _bare(name)
-    if not _has(start, "shifts") or (printed and key and key in _employers(start)):
+    if not _has(start, "shifts"):
         return False
     # A wage or a pay typed without a name is about this employer. More shifts, or a photo, may not be.
     shown = bool(key) or printed or _more_shifts(start, new)
@@ -204,7 +229,8 @@ def _in_doubt(start: Case, new: Case, name: str, wage: Any, *, printed: bool) ->
 
 def _answer_problem(case: Case, name: str, args: dict, ctx: Ctx) -> str | None:
     """Why the worker's word that this is the same employer does not count yet, None once it does. It counts only
-    after a reply asked, or the words that first mention another job could be taken as the answer."""
+    after a reply asked, or the words that first mention another job could be taken as the answer. The worker may take
+    it back, so the last yes or no they typed decides."""
     if ctx.same is not None:
         return None
     if (pending := case.pending()) is None:
@@ -213,26 +239,43 @@ def _answer_problem(case: Case, name: str, args: dict, ctx: Ctx) -> str | None:
     key, about = _bare(name), {_bare(asked.left_out), *_employers(case)} - {""}
     if key and key not in _bare(asked.typed) and not any(key in other or other in key for other in about):
         return f"The worker was asked about {asked.left_out or 'data that names no employer'}, not about {name}."
-    quote = args.get("same_employer_quote")
-    if any(_bare(text) in SAME_EMPLOYER for text in typed) or (
-            isinstance(quote, str) and any(_says(text, quote) for text in typed)):
-        ctx.same = asked
-        return None
+    for text in reversed(typed):
+        if _agrees(text, args.get("same_employer_quote")):
+            ctx.same = asked
+            return None
+        if TAKES_BACK.search(_squash(text)) or ANOTHER_JOB.search(_squash(text)):
+            break
     return ("If the worker has answered that it is the same employer, call this tool again now with "
             "same_employer_quote, copied exactly from that answer.")
 
 
-def _employer_meant(case: Case, facts: list, ctx: Ctx) -> str:
+def _given(facts: list, path: str) -> set:
+    """The different values one call gives for a field, without those the field refuses."""
+    given = set()
+    for fact in facts:
+        if isinstance(fact, dict) and fact.get("path") == path:
+            with suppress(ValueError):
+                given.add(FIELDS[path].parse(fact.get("value")))
+    return given
+
+
+def _employer_meant(case: Case, facts: list, ctx: Ctx, another: bool) -> str:
     """The employer typed facts are about: the one this message names, the one the worker was just asked about, or the
-    one they named before, as long as the stored data is from there. "" when that is not known."""
+    one they named before, as long as the stored data is from there. "" when that is not known, as for facts that the
+    worker says are another job's."""
+    named = ""
     for fact in facts:
         if isinstance(fact, dict) and fact.get("path") == "employer.name" and isinstance(fact.get("value"), str):
-            ctx.employer = fact["value"].strip()[:100]
-    if ctx.employer:
-        return ctx.employer
-    if (pending := case.pending()) and pending[0].left_out:
-        return pending[0].left_out
-    said = get_path(case.draft, "employer.name") if _said_by_worker(case, "employer.name") else ""
+            named = ctx.employer = fact["value"].strip()[:100]
+    if named or (ctx.employer and not another):
+        return named or ctx.employer
+    if pending := case.pending():
+        # Only facts copied from the message that was left out are known to be about its employer.
+        now = _squash(case.typed_now())
+        copied = any(isinstance(fact, dict) and isinstance(fact.get("quote"), str) and _squash(fact["quote"]) not in now
+                     for fact in facts)
+        return (pending[0].left_out or "") if copied else ""
+    said = get_path(case.draft, "employer.name") if not another and _said_by_worker(case, "employer.name") else ""
     known = _employers(ctx.start)
     return said if said and (not known or _bare(said) in known) else ""
 
@@ -385,7 +428,13 @@ def set_facts(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
     facts = args.get("facts")
     if not isinstance(facts, list) or not 0 < len(facts) <= MAX_FACTS:
         return _error(case, f"facts must be a list of 1 to {MAX_FACTS} items {{path, value, quote}}")
-    name = _employer_meant(case, facts, ctx)
+    names = {_bare(name) for name in _given(facts, "employer.name")} - {""}
+    if len(names) > 1 or len(_given(facts, "employment.agreed_wage")) > 1:
+        return _error(case, "this call gives two employers or two wages, and one conversation checks one job. Nothing "
+                            "was stored. If they are two jobs, send only the first job's facts, and tell the worker that "
+                            "the other job was not stored. If it is one job, send one name and the wage paid now")
+    another = _another_job(case)
+    name = _employer_meant(case, facts, ctx, another)
     unsettled = _answer_problem(case, name, args, ctx)
     left_out = case.history[-1].left_out if case.history else None
     if unsettled and left_out is not None:
@@ -407,7 +456,8 @@ def set_facts(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
     if not applied:
         result["error"] = "no fact was stored"
         return case, result
-    if unsettled and _in_doubt(ctx.start, new, name, get_path(new.draft, "employment.agreed_wage"), printed=False):
+    if unsettled and _in_doubt(ctx.start, new, name, get_path(new.draft, "employment.agreed_wage"), printed=False,
+                               another=another):
         return _leave_out(name, unsettled, ctx)
     if unsettled is None:
         _answered(new)
@@ -492,7 +542,7 @@ def read_document(case: Case, args: dict, ctx: Ctx) -> tuple[Case, dict]:
     for path, value in named.items():
         if value:
             _photo_set(new, {path: value}, photo, conflicts, rejected)
-    if unsettled and _in_doubt(ctx.start, new, name, wage and wage[1], printed=True):
+    if unsettled and _in_doubt(ctx.start, new, name, wage and wage[1], printed=True, another=_another_job(case)):
         ctx.refused = draft
         return _leave_out(name, unsettled, ctx)
     ctx.refused = None
