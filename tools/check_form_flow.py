@@ -264,15 +264,22 @@ def two_companies(browser, url, expect) -> None:
     page.click("#remove-job")
     expect("a company with nothing in it goes at once", chips() == [] and typed() == first, chips())
 
-    page.evaluate("(draft) => applyDraft(draft)", {"employer_name": BREAKFAST["name"], "hourly_wage": 190, "shifts": [
-        {"date": "2026-10-19", "start": "07:00:00", "end": "12:00:00", "break_minutes": 0}]})
     placed = page.locator("#upload-placed")
-    expect("a photo of another company opens that company and says so",
-           chips() == [tea, breakfast] and now() == breakfast and tea in placed.inner_text(), (chips(), placed.inner_text()))
-    placed.locator("button").click()
-    expect("'the same company' puts it back into the first", chips() == [] and rows() == 11, (chips(), rows()))
-    placed.locator("button").click()
-    expect("and 'another company' takes it out again", chips() == [tea, breakfast] and rows() == 1, (chips(), rows()))
+    for name, reason in ((BREAKFAST["name"], "ui.jobs.placed_new"), (None, "ui.jobs.placed_wage")):
+        read = {"document_type": "schedule", "employer_name": name, "hourly_wage": BREAKFAST["wage"], "shifts": [
+            {"date": "2026-10-19", "start": "07:00", "end": "12:00", "break_minutes": 0}]}
+        page.evaluate("async (text) => { history.replaceState(null, '', `#line=${text}`); await loadLineLink(); }",
+                      base64.urlsafe_b64encode(json.dumps(read).encode()).decode().rstrip("="))
+        photo = "a photo of another company" if name else "a photo without a company and at another wage"
+        says = page.evaluate("([key, company]) => tr(key, { company })", [reason, tea])
+        expect(f"{photo} opens another company and says why",
+               len(chips()) == 2 and rows() == 1 and says in placed.inner_text(), (chips(), placed.inner_text()))
+        placed.locator("button").click()
+        expect(f"{photo}: 'the same company' puts it into the first", chips() == [] and rows() == 11, (chips(), rows()))
+        placed.locator("button").click()
+        expect(f"{photo}: 'another company' takes it out again", len(chips()) == 2 and rows() == 1, (chips(), rows()))
+        page.click("#remove-job")
+        page.locator("#remove-ask button").last.click()
     expect("no script error with two companies", not crashes, crashes)
 
 
