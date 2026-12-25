@@ -706,6 +706,20 @@ def test_the_dates_of_a_photo_are_not_a_guess(sample):
               sample=sample, dated=breakfast(), undated=breakfast(days=[])) == [False, True]
 
 
+def test_the_dates_carried_over_give_way_to_a_photo_after_the_first_company_got_other_dates():
+    [shop] = read(tea(days=NOVEMBER_DAYS))
+    month = breakfast(hourly_wage=None, monthly_wage=30000, gross_pay=28000, days=DECEMBER_DAYS, **DECEMBER)
+    second = lambda **typed: js("""
+      const shop = recordJob(given.shop), added = { ...nextJob(shop), ...given.typed };
+      const first = { ...shop, period_start: "2026-11-01", period_end: "2026-11-14" };
+      placeDraft([first, added], 0, given.month).jobs.map(jobRecord)[1]""", shop=shop, month=month, typed=typed)
+    assert second()["period"] == {"start": "2026-12-01", "end": "2026-12-31"}
+    assert short(second()) == 2000
+    # The dates that the worker typed stay in the record.
+    typed = second(period_start="2026-11-20", period_end="2026-12-31", guessed=False)
+    assert typed["period"] == {"start": "2026-11-20", "end": "2026-12-31"}
+
+
 # ---------- the example button ----------
 
 def test_the_example_opens_over_a_blank_company_or_an_example_but_never_over_what_was_typed(sample):
