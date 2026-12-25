@@ -24,6 +24,7 @@ vm.runInContext(fs.readFileSync(process.argv[process.argv.length - 1], "utf8"), 
 console.log(JSON.stringify(vm.runInContext(code, page)));
 """
 DAYS = [f"2026-10-{day:02}" for day in (5, 6, 7, 8, 9, 12, 13, 14, 15, 16)]
+NOVEMBER_DAYS = [f"2026-11-{day:02}" for day in (2, 3, 4, 5, 6, 9, 10, 11, 12, 13)]
 
 
 def js(code, **given):
@@ -229,9 +230,10 @@ def test_a_photo_without_a_new_shift_stays_with_the_company_shown_whatever_its_w
 
 # ---------- when the page cannot tell, the worker can: the photo is placed again from where it was ----------
 
-@pytest.mark.parametrize("first, second", [(tea(), breakfast(employer_name=None, hourly_wage=185)),
-                                           (tea(employer_name=None), breakfast(hourly_wage=185)),
-                                           (tea(), breakfast(employer_name=None, hourly_wage=None))])
+@pytest.mark.parametrize("first, second", [
+    (tea(), breakfast(employer_name=None, hourly_wage=185, days=NOVEMBER_DAYS)),
+    (tea(employer_name=None), breakfast(hourly_wage=185, days=NOVEMBER_DAYS)),
+    (tea(), breakfast(employer_name=None, hourly_wage=None, days=NOVEMBER_DAYS))])
 def test_a_photo_that_could_be_either_joins_the_company_shown_until_the_worker_splits_it(first, second):
     form = read(first)
     joined = place(second, form)
@@ -254,6 +256,97 @@ def test_placing_a_photo_leaves_the_form_it_started_from_alone():
       for (const choice of [undefined, "here", "new"]) placeDraft(jobs, 0, given.draft, { choice });
       JSON.stringify(jobs) === before"""
     assert js(unchanged, form=read(tea()), draft=breakfast())
+
+
+@pytest.mark.parametrize("wage", [185, 190])
+@pytest.mark.parametrize("named_first", [True, False])
+def test_other_hours_on_the_same_days_are_another_company_even_at_the_same_wage(wage, named_first):
+    named, unnamed = tea(wage=wage), breakfast(employer_name=None, hourly_wage=wage)
+    first, second = (named, unnamed) if named_first else (unnamed, named)
+    after = place(second, read(first))
+    # The wage is the same, so the page must not name it as the reason.
+    assert (after["rule"], after["near"], after["current"]) == ("day", 0, 1)
+    assert [short(record) for record in after["form"]] == [50 * (196 - wage)] * 2
+    assert shifts(place(second, read(first), choice="here")["form"]) == [20]
+
+
+def test_a_shift_on_both_sides_makes_them_one_company():
+    # Nobody works in two places at once, so one more shift on such a day is a further shift of the same company.
+    both = tea(days=[])["shifts"] + tea()["shifts"] + breakfast(days=DAYS[:1])["shifts"]
+    after = place(tea(employer_name=None) | {"shifts": both}, read(tea()))
+    assert (after["rule"], shifts(after["form"])) == ("here", [11])
+
+
+@pytest.mark.parametrize(("typed", "printed"), [(("09:00", "18:00"), ("09:00", "18:30")),
+                                                (("22:00", "06:00"), ("23:00", "07:00"))])
+def test_hours_that_overlap_count_once_when_the_worker_says_it_is_one_company(typed, printed):
+    form = read(photo(None, *typed, days=DAYS[:5]))
+    after = place(tea(start=printed[0], end=printed[1], days=DAYS[:5]), form)
+    assert after["rule"] == "day" and shifts(after["form"]) == [5, 5]
+    joined = place(tea(start=printed[0], end=printed[1], days=DAYS[:5]), form, choice="here")
+    assert [(shift["date"], shift["start"], shift["end"]) for shift in joined["form"][0]["shifts"]] == [
+        (day, *printed) for day in DAYS[:5]]
+    assert joined["changes"] == [{"box": "shifts", "count": 5}]
+
+
+def added(record):
+    """The form after the worker pressed the button for one more company."""
+    return [record, js("jobRecord(nextJob(recordJob(given.record)))", record=record)]
+
+
+def test_a_branch_at_another_wage_goes_to_the_company_that_was_just_opened():
+    [shop] = read(tea())
+    branch = tea(start="07:00", end="12:00", hourly_wage=190)
+    after = place(branch, added(shop), current=1)
+    assert (after["rule"], after["near"], after["current"]) == ("wage", 0, 1)
+    assert [short(record) for record in after["form"]] == [550, 300]
+    joined = place(branch, added(shop), current=1, choice="here")
+    assert (joined["current"], shifts(joined["form"])) == (0, [20, 0])
+
+
+def test_a_branch_with_other_hours_goes_to_the_company_that_was_just_opened():
+    [shop] = read(tea())
+    after = place(tea(start="07:00", end="12:00"), added(shop), current=1)
+    assert (after["rule"], after["current"]) == ("day", 1)
+    assert [short(record) for record in after["form"]] == [550, 550]
+
+
+def test_a_photo_that_went_to_its_namesake_can_go_to_the_company_that_was_just_opened():
+    [shop] = read(tea())
+    later = tea(days=NOVEMBER_DAYS)
+    assert (place(later, added(shop), current=1)["rule"], shifts(place(later, added(shop), current=1)["form"])) == (
+        "same", [20, 0])
+    split = place(later, added(shop), current=1, choice="new")
+    assert (split["current"], shifts(split["form"])) == (1, [10, 10])
+
+
+def test_a_payslip_without_a_company_name_moves_to_the_company_that_the_worker_picks():
+    form = read(tea(hourly_wage=200, **OCTOBER), breakfast(hourly_wage=200, gross_pay=10000, **OCTOBER))
+    slip = paid(OCTOBER, 9000, employer_name=None, hourly_wage=None)
+    first = place(slip, form, current=1)
+    assert (first["rule"], first["current"], first["form"][0]) == ("here", 1, form[0])
+    moved = place(slip, form, current=1, choice=0)
+    assert (moved["rule"], moved["near"], moved["current"]) == ("here", 0, 0)
+    # The company that was shown has its own payslip back.
+    assert moved["form"][1] == form[1]
+    assert [short(record) for record in moved["form"]] == [1000, 0]
+
+
+def test_a_company_named_by_hand_takes_the_dates_of_its_first_photo():
+    [tea_shop] = read(tea(**OCTOBER))
+    opened = js("jobRecord({ ...nextJob(recordJob(given.record)), employer_name: '模擬早餐店' })", record=tea_shop)
+    monthly = breakfast(hourly_wage=None, monthly_wage=30000, gross_pay=30000, days=NOVEMBER_DAYS, **NOVEMBER)
+    after = place(monthly, [tea_shop, opened], current=1)
+    assert (after["rule"], after["current"], after["form"][0]) == ("same", 1, tea_shop)
+    # With October in the record as well, a month that was never worked would be owed too.
+    assert after["form"][1]["period"] == {"start": "2026-11-01", "end": "2026-11-30"}
+    assert short(after["form"][1]) == 0
+
+
+def test_a_company_with_its_own_shifts_keeps_the_dates_it_shares_with_another():
+    form = read(tea(**OCTOBER), breakfast(**OCTOBER))
+    after = place(breakfast(days=["2026-11-02"]), form, current=1)
+    assert after["form"][1]["period"] == {"start": "2026-10-01", "end": "2026-11-02"}
 
 
 # ---------- a second photo of the same company ----------
@@ -352,6 +445,55 @@ def test_a_payslip_that_prints_no_dates_never_replaces_another_in_silence(first,
       for (const photo of given.photos) ({ jobs, changes } = placeDraft(jobs, 0, photo));
       changes""", photos=[tea(wage=200), payslip(first), payslip(second)])
     assert changes == [{"box": "gross_pay", "from": "10000", "to": "10000", "undated": True}]
+
+
+# ---------- a payslip for dates without a shift ----------
+
+def sent(*drafts, typed=()):
+    """What a check sends for each company after these photos, and which payslips stay out of it."""
+    return js("""
+      given.drafts.reduce((form, draft) => placeDraft(form.jobs, form.current, draft),
+                          { jobs: [recordJob(BLANK_RECORD)], current: 0 }).jobs
+        .map((job) => checkRecord({ ...job, ...given.typed }))""", drafts=drafts, typed=dict(typed))
+
+
+def paid(dates, gross_pay=9250, **more):
+    return tea(days=[], document_type="payslip", gross_pay=gross_pay, **dates, **more)
+
+
+def short(record):
+    return int(check(record)["claim"]["shortfall"])
+
+
+@pytest.mark.parametrize("order", ["work10 pay10 pay11", "work10 pay11 pay10", "pay11 pay10 work10",
+                                   "work10 pay10 pay10 pay11"])
+def test_a_payslip_for_dates_without_a_shift_does_not_pay_for_the_other_month(order):
+    photos = {"work10": tea(), "pay10": paid(OCTOBER), "pay11": paid(NOVEMBER)}
+    [job] = sent(*(photos[name] for name in order.split()))
+    assert [slip["period"] for slip in job["left"]] == [{"start": "2026-11-01", "end": "2026-11-30"}]
+    assert (received(job["record"]), short(job["record"])) == (9250, 50 * (196 - 185))
+
+
+def test_a_payslip_that_stayed_out_counts_once_its_shifts_are_there():
+    [job] = sent(tea(), paid(OCTOBER), paid(NOVEMBER), tea(days=NOVEMBER_DAYS))
+    assert (job["left"], received(job["record"]), short(job["record"])) == ([], 18500, 2 * 50 * (196 - 185))
+
+
+def test_without_a_payslip_for_the_shifts_the_pay_is_not_known():
+    [job] = sent(tea(), paid(NOVEMBER))
+    assert len(job["left"]) == 1 and job["record"]["payslips"] == []
+    assert short(job["record"]) == short(sent(tea())[0]["record"]) == 50 * (196 - 185)
+
+
+def test_an_amount_that_the_worker_typed_is_sent_as_it_is():
+    [job] = sent(tea(), paid(OCTOBER), paid(NOVEMBER), typed={"gross_pay": "18000"})
+    assert (job["left"], received(job["record"])) == ([], 18000)
+
+
+def test_a_monthly_wage_is_owed_without_shifts_so_every_payslip_counts():
+    month = {"hourly_wage": None, "monthly_wage": 30000}
+    [job] = sent(tea(**month), paid(OCTOBER, 30000, **month), paid(NOVEMBER, 30000, **month))
+    assert (job["left"], received(job["record"]), short(job["record"])) == ([], 60000, 0)
 
 
 # ---------- the page ----------

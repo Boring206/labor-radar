@@ -415,6 +415,8 @@ function resultHero(view, company) {
       el("p", { class: "eyebrow", text: "YOUR RESULT" }),
       owes ? el("p", { class: "owed-label", text: tr("ui.result.owed") }) : null, amount,
       claim.break_note ? el("p", { class: "hint", text: claim.break_note }) : null,
+      ...(view.left ?? []).map(({ period, gross_pay }) => el("p", { class: "hint", text: tr("ui.jobs.left_out",
+        { start: period.start, end: period.end, amount: Number(gross_pay).toLocaleString("en-US") }) })),
       el("p", { class: "who", text: `${view.worker} / ${view.employer}　${view.period.start} ~ ${view.period.end}` })),
     el("div", {},
       checked ? el("div", { class: "stats" }, stat("violation", view.violations.length), stat("needs_human", view.needs_human.length)) : null,
@@ -532,7 +534,7 @@ const postCheck = (record, count) => fetch(`/api/check?lang=${encodeURIComponent
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(record),
 });
 
-let checked = null;  // what the result on the page is about: { n, record } for each company
+let checked = null;  // what the result on the page is about: { n, record, left } for each company
 
 // The data changed: the amount on the page, and a check still on its way, are about what it said before.
 function dropResult() {
@@ -548,13 +550,13 @@ async function runCheck() {
   for (const n of filled.length ? filled : [shown]) {
     switchJob(n);
     const fromJson = jsonEdited && $("json").closest("details").open;
-    const record = fromJson ? safeJson($("json").value) : readForm();
+    const { record, left } = fromJson ? { record: safeJson($("json").value), left: [] } : checkRecord(readJob());
     if (!record) return showErrors(["JSON"], aboutJob(n));
     const problems = fromJson ? [] : formProblems();
     if (problems.length) return showErrors(problems, aboutJob(n));
     // With no shift there is nothing to check; an empty result would read as "no problem found".
     if (!record.shifts?.length) return showErrors([tr("ui.check.no_shifts")], aboutJob(n));
-    asked.push({ n, record });
+    asked.push({ n, record, left });
   }
   switchJob(shown);
   $("check").disabled = $("remove-job").disabled = true;
@@ -563,7 +565,7 @@ async function runCheck() {
   try {
     const reports = [];
     // One at a time: on the trial site each request shows its own waiting message. Together they are one check.
-    for (const { n, record } of asked) {
+    for (const { n, record, left } of asked) {
       const response = await postCheck(record, !reports.length);
       const body = await response.json();
       if (checked !== asked) return showErrors([tr("ui.check.changed")]);
@@ -573,7 +575,7 @@ async function runCheck() {
         switchJob(n);
         return showErrors(Array.isArray(body.detail) ? body.detail : [JSON.stringify(body.detail)], aboutJob(n));
       }
-      reports.push({ n, view: body });
+      reports.push({ n, view: { ...body, left } });
     }
     showErrors([]);
     const mine = asked.find(({ n }) => n === current);
@@ -593,24 +595,25 @@ async function translateResult() {
   if (!checked || $("result").hidden) return;
   const [asked, language] = [checked, lang];
   const reports = [];
-  for (const { n, record } of asked) {
+  for (const { n, record, left } of asked) {
     const response = await postCheck(record, false).catch(() => null);
     if (!response?.ok) return;
-    reports.push({ n, view: await response.json() });
+    reports.push({ n, view: { ...await response.json(), left } });
     if (asked !== checked || language !== lang || $("result").hidden) return;
   }
   renderReports(reports, $("result"), false);
 }
 
 // What the page says about where a photo went, and what the worker can answer.
-const PLACED = { here: ["placed_here", "another"], alike: ["placed_here", "another"], same: ["placed_here"],
+const PLACED = { here: ["placed_here", "another"], alike: ["placed_here", "another"], same: ["placed_here", "another"],
   new: ["placed_new", "same"], worker: ["placed_worker", "same"], wage: ["placed_wage", "same"],
-  sample: ["sample_replaced"] };
+  day: ["placed_day", "same"], sample: ["sample_replaced"] };
 const PLACED_LABELS = { pay_basis: "ui.pay_basis", agreed_wage: "ui.agreed_wage", gross_pay: "ui.paid_total" };
 let placed = null;  // where the last photo went, and the form as it was before it
 
 function applyDraft(draft, choice) {
-  const before = choice ? placed.before : { jobs: [...allJobs()], current };
+  const answered = choice !== undefined;
+  const before = answered ? placed.before : { jobs: [...allJobs()], current };
   const after = placeDraft(before.jobs, before.current, draft, { samples: [meta.sample, meta.sample_new_year], choice });
   jobs = after.jobs;
   showJob(after.current);
@@ -618,31 +621,41 @@ function applyDraft(draft, choice) {
   dropResult();
   const said = (list) => JSON.stringify(list.map(jobRecord));
   // A photo that adds nothing, such as the same one again, needs no notice.
-  const news = choice || after.changes.length > 0 || said(before.jobs) !== said(after.jobs);
-  placed = news ? { before, draft, rule: after.rule, near: after.near, changes: after.changes } : null;
+  const news = answered || after.changes.length > 0 || said(before.jobs) !== said(after.jobs);
+  placed = news
+    ? { before, draft, answered, at: after.current, rule: after.rule, near: after.near, changes: after.changes } : null;
   renderPlaced();
-  if (choice) $("upload-placed").querySelector("button")?.focus();
+  if (answered) $("upload-placed").querySelector("button")?.focus();
 }
 
 function renderPlaced() {
   if (!placed) return $("upload-placed").replaceChildren();
-  const { draft, rule, near, changes, settled } = placed;
-  const [says, answer] = PLACED[rule] ?? [];
+  const { before, draft, answered, at, rule, near, changes, settled } = placed;
+  const [says, answer] = rule === "same" && jobs.length === 1 ? [] : PLACED[rule] ?? [];
   const value = (box, text) => (box === "pay_basis" ? tr(`ui.pay_basis.${text}`) : text);
-  const lines = changes.map(({ box, from, to, read, undated }) => tr(
-    undated ? "ui.jobs.undated" : read ? "ui.jobs.added_up" : "ui.jobs.changed",
-    { label: tr(PLACED_LABELS[box]), old: value(box, from), new: value(box, to), read }));
-  if (says && (rule !== "same" || jobs.length > 1)) {
-    lines.unshift(tr(`ui.jobs.${says}`, { company: aboutJob(near) || employerName(near) || jobLabel(near) }));
+  const lines = changes.map(({ box, from, to, read, undated, count }) => (count
+    ? tr("ui.jobs.shifts_replaced", { n: count })
+    : tr(undated ? "ui.jobs.undated" : read ? "ui.jobs.added_up" : "ui.jobs.changed",
+      { label: tr(PLACED_LABELS[box]), old: value(box, from), new: value(box, to), read })));
+  const company = (n) => aboutJob(n) || employerName(n) || jobLabel(n);
+  // Without a name on the photo, it could belong to any of the companies.
+  const unnamed = !plain(draft.employer_name) && before.jobs.length > 1 && rule !== "sample";
+  if (unnamed && !answered && at === before.current) lines.unshift(tr("ui.jobs.placed_unnamed", { company: company(at) }));
+  else if (says) lines.unshift(tr(`ui.jobs.${says}`, { company: company(near) }));
+  const answers = answer ? [[tr(`ui.jobs.${answer}`), answer === "same" ? "here" : "new"]] : [];
+  if (unnamed) {
+    before.jobs.forEach((job, n) => {
+      if (n !== at && n !== near && !isBlank(job)) answers.push([tr("ui.jobs.move_to", { company: company(n) }), n]);
+    });
   }
-  $("upload-placed").replaceChildren(...lines.map((text) => el("p", { text })), ...(answer && !settled
-    ? [actionButton(tr(`ui.jobs.${answer}`), "secondary", () => applyDraft(draft, answer === "same" ? "here" : "new"))] : []));
+  $("upload-placed").replaceChildren(...lines.map((text) => el("p", { text })), ...(settled ? []
+    : answers.map(([text, choice]) => actionButton(text, "secondary", () => applyDraft(draft, choice)))));
 }
 
 // Placing the photo again starts from the form before it, so the offer ends once the worker has changed anything.
 function settlePlaced() {
   if (placed) placed.settled = true;
-  $("upload-placed").querySelector("button")?.remove();
+  $("upload-placed").querySelectorAll("button").forEach((button) => button.remove());
 }
 
 function clearPlaced() {

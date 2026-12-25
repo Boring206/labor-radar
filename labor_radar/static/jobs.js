@@ -16,6 +16,12 @@ const safeJson = (text) => { try { return JSON.parse(text); } catch { return nul
 const shiftAsTyped = ({ date, start, end, break_minutes }) => ({ date: String(date ?? ""),
   start: String(start ?? "").slice(0, 5), end: String(end ?? "").slice(0, 5), break_minutes: String(break_minutes ?? 0) });
 const shiftKey = (shift) => `${shift.date} ${shift.start} ${shift.end}`;
+// A shift that ends before it starts runs into the next day. A time still missing overlaps nothing.
+const hoursOf = ({ date, start, end }) => {
+  const [from, to] = [start, end].map((time) => Date.parse(`${date}T${time}Z`));
+  return { from, to: to > from ? to : to + 86400000 };
+};
+const overlap = (a, b) => hoursOf(a).from < hoursOf(b).to && hoursOf(b).from < hoursOf(a).to;
 const paidIn = (slips) => slips.reduce((sum, slip) => sum + Number(slip.gross_pay), 0);
 
 // `job` answers what the record leaves out.
@@ -113,6 +119,20 @@ const payPeriod = (draft) => ({ start: draft.pay_period_start, end: draft.pay_pe
 const dated = (period) => Boolean(period?.start && period.end);
 const apart = (a, b) => dated(a) && dated(b) && (a.end < b.start || b.end < a.start);
 
+// What a check sends, and the payslips that it leaves out. An hourly wage is owed for the shifts listed, so a payslip for
+// dates without a single one would count as pay for the others. A monthly wage is owed without shifts, and a figure that
+// the worker typed is his own.
+function checkRecord(job) {
+  const record = jobRecord(job);
+  const summed = job.slips.length > 0 && paidIn(job.slips) === Number(job.gross_pay);
+  if (job.pay_basis !== "hourly" || !summed) return { record, left: [] };
+  const worked = ({ period }) => !dated(period)
+    || record.shifts.some(({ date }) => period.start <= date && date <= period.end);
+  const counted = job.slips.filter(worked);
+  record.payslips = counted.length ? [{ ...record.payslips[0], gross_pay: paidIn(counted) }] : [];
+  return { record, left: job.slips.filter((slip) => !worked(slip)) };
+}
+
 function addDraft(job, draft) {
   const next = { ...job, rows: job.rows.filter((row) => row.date || row.start || row.end) };
   // The same photo read twice must not list its shifts twice.
@@ -155,48 +175,64 @@ function replaced(before, after, draft) {
   return [...changes, change("gross_pay", after.slips.length > 1 && { read: String(draft.gross_pay) })];
 }
 
-// `rule` says why the photo went where it did, and `choice` is the worker's own answer to that: "here" or "new".
-// `near` is the company that the photo was compared with. The jobs passed in are left as they were.
+// `rule` says why the photo went where it did, and `choice` is the worker's own answer to that: "here", "new", or the
+// place in the list of the company that it belongs to. `near` is the company that the photo was compared with. The jobs
+// passed in are left as they were.
 function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   const here = jobs[current];
   const find = (test) => [current, ...jobs.keys()].find((n) => test(jobs[n]));
   const exact = find((job) => sameCompany(job, draft) && plain(job.employer_name) === plain(draft.employer_name));
   const match = exact ?? find((job) => sameCompany(job, draft));
   const namesake = find((job) => alike(job.employer_name, draft.employer_name));
-  const near = match ?? (plain(here.employer_name) ? namesake ?? current : current);
+  const told = Number.isInteger(choice) ? choice : undefined;
+  const near = told ?? match ?? (plain(here.employer_name) ? namesake ?? current : current);
 
   const untouched = (sample) => JSON.stringify(jobRecord(here)) === JSON.stringify(jobRecord(recordJob(sample, here)));
-  const listed = new Set(here.rows.map(shiftKey));
-  const addsShifts = draft.shifts.some((shift) => !listed.has(shiftKey(shiftAsTyped(shift))));
+  const read = draft.shifts.map(shiftAsTyped);
+  const lists = (rows, shift) => rows.some((row) => shiftKey(row) === shiftKey(shift));
+  const addsShifts = read.some((shift) => !lists(here.rows, shift));
   const isNews = plain(draft.employer_name) || addsShifts;
-  // A company has one wage: with these shifts added, the ones already listed would be paid at the wage on the photo.
-  const otherWage = addsShifts && jobRecord(here).shifts.length > 0
-    && replaced(here, addDraft(here, draft), draft).some(({ box }) => box !== "gross_pay");
+  // A company has one wage: with this photo added, the shifts already listed would be paid at the wage on the photo.
+  const otherWage = (job) => replaced(job, addDraft(job, draft), draft).some(({ box }) => box !== "gross_pay");
+  // Other hours on a day that is listed already. A photo that repeats a shift is of the same schedule.
+  const otherHours = (job) => !read.some((shift) => lists(job.rows, shift))
+    && jobRecord(job).shifts.some(({ date }) => read.some((shift) => shift.date === date));
   const firstRule = () => {
-    if (match !== undefined) return exact === undefined ? "alike" : "same";
+    if (match !== undefined) {
+      // The company shown was opened for something: a photo that does not fit its namesake is for this one.
+      if (isBlank(here) && otherWage(jobs[match])) return "wage";
+      if (isBlank(here) && otherHours(jobs[match])) return "day";
+      return exact === undefined ? "alike" : "same";
+    }
     if (isBlank(here)) return "blank";
     if (isNews && samples.some(untouched)) return "sample";
-    if (!plain(draft.employer_name) || !plain(here.employer_name)) return otherWage ? "wage" : "here";
-    return namesake === undefined ? "new" : "worker";
+    if (plain(draft.employer_name) && plain(here.employer_name)) return namesake === undefined ? "new" : "worker";
+    if (addsShifts && jobRecord(here).shifts.length && otherWage(here)) return "wage";
+    return otherHours(here) ? "day" : "here";
   };
-  const rule = choice ?? firstRule();
+  const rule = told === undefined ? choice ?? firstRule() : "here";
 
   const joins = ["same", "alike", "here"].includes(rule);
   let at = joins ? near : current;
   let into = rule === "sample" ? recordJob(BLANK_RECORD) : jobs[at];
-  if (["new", "worker", "wage"].includes(rule)) {
-    const empty = jobs.findIndex((job, n) => n !== near && isBlank(job));
-    at = empty < 0 ? jobs.length : empty;
+  if (["new", "worker", "wage", "day"].includes(rule)) {
+    const empty = [current, ...jobs.keys()].find((n) => n !== near && isBlank(jobs[n]));
+    at = empty ?? jobs.length;
     into = jobs[empty] ?? nextJob(jobs[near]);
   }
-  if (!joins) {
-    // What was carried over from another company yields to what the photo says.
-    if (unlike(into.worker_name, draft.worker_name)) into = { ...into, worker_name: "" };
-    const carried = jobs.some((job, n) => n !== at && job.period_start === into.period_start
-      && job.period_end === into.period_end);
-    if (carried && draftDates(draft).length) into = { ...into, period_start: "", period_end: "" };
-  }
+  // What was carried over from another company yields to what the photo says, unless this company has used it already.
+  if (!joins && unlike(into.worker_name, draft.worker_name)) into = { ...into, worker_name: "" };
+  const unused = into.gross_pay === "" && !jobRecord(into).shifts.length;
+  const carried = jobs.some((job, n) => n !== at && job.period_start === into.period_start
+    && job.period_end === into.period_end);
+  if (unused && carried && draftDates(draft).length) into = { ...into, period_start: "", period_end: "" };
+  // Once the worker says that it is one company, the hours on the photo take the place of the ones that they overlap.
+  const twice = joins && choice !== undefined
+    ? into.rows.filter((row) => !lists(read, row) && read.some((shift) => overlap(row, shift))) : [];
+  if (twice.length) into = { ...into, rows: into.rows.filter((row) => !twice.includes(row)) };
   const after = [...jobs];
   after[at] = addDraft(into, draft);
-  return { jobs: after, current: at, near, rule, changes: joins ? replaced(jobs[at], after[at], draft) : [] };
+  const changes = joins ? replaced(jobs[at], after[at], draft) : [];
+  if (twice.length) changes.push({ box: "shifts", count: twice.length });
+  return { jobs: after, current: at, near, rule, changes };
 }
