@@ -69,7 +69,7 @@ async function loadStrings(loading = fetchStrings()) {
 
 function renderStats() {
   $("stats-count").hidden = !lastStats;
-  if (lastStats) $("stats-count").textContent = tr("ui.stats.count", { n: lastStats.checks.toLocaleString(), since: lastStats.since });
+  if (lastStats) $("stats-count").textContent = tr("ui.stats.count", { n: lastStats.checks.toLocaleString("en-US"), since: lastStats.since });
 }
 
 async function loadStats() {
@@ -406,7 +406,7 @@ function resultHero(view, company) {
   const checked = wasChecked(view);
   const owes = isOwed(claim);
   const amount = owes
-    ? el("p", { class: "owed" }, Number(claim.shortfall).toLocaleString(), el("small", { text: tr("label.ntd") }))
+    ? el("p", { class: "owed" }, Number(claim.shortfall).toLocaleString("en-US"), el("small", { text: tr("label.ntd") }))
     : el("p", { class: "owed zero", text: notOwed(claim) });
   const stat = (key, count) => el("div", { class: `stat ${key}` }, el("i", { class: `dot ${key}` }), el("b", { text: String(count) }), el("span", { text: tr(`verdict.${key}`) }));
   return el("div", { class: "result-hero card" },
@@ -471,7 +471,7 @@ function reportBlocks(view, prefix, company) {
     const rows = claim.lines.map((l) => el("tr", {}, el("td", {}, ...linkLaws(l.text)), el("td", { class: "num", text: `${l.amount} ${tr("label.ntd")}` })));
     rows.push(el("tr", { class: "total" }, el("td", { text: tr("claim.required") }), el("td", { class: "num", text: `${claim.required} ${tr("label.ntd")}` })));
     rows.push(el("tr", {}, el("td", { text: claim.paid_label }), el("td", { class: "num", text: `− ${claim.paid} ${tr("label.ntd")}` })));
-    rows.push(el("tr", { class: "total big" }, el("td", { text: tr("claim.shortfall") }), el("td", { class: "num", text: `${Number(claim.shortfall).toLocaleString()} ${tr("label.ntd")}` })));
+    rows.push(el("tr", { class: "total big" }, el("td", { text: tr("claim.shortfall") }), el("td", { class: "num", text: `${Number(claim.shortfall).toLocaleString("en-US")} ${tr("label.ntd")}` })));
     parts.push(section(id("claim"), tr("section.claim"), el("table", { class: "calc" }, ...rows),
       claim.possible_extra ? el("p", { class: "hint", text: `${claim.possible_label}：${claim.possible_extra} ${tr("label.ntd")}` }) : null,
       claim.settled_message ? el("p", { text: claim.settled_message }) : null,
@@ -508,7 +508,7 @@ function renderReports(reports, target = $("result"), scroll = true) {
           el("td", {}, el("strong", { text: jobLabel(n, view.employer) }), el("br"),
             el("a", { href: `#${jobId(n)}`, text: tr("ui.jobs.report") })),
           isOwed(view.claim)
-            ? el("td", { class: "num", text: `${Number(view.claim.shortfall).toLocaleString()} ${tr("label.ntd")}` })
+            ? el("td", { class: "num", text: `${Number(view.claim.shortfall).toLocaleString("en-US")} ${tr("label.ntd")}` })
             : el("td", { text: notOwed(view.claim) })))),
       el("p", { text: tr("ui.jobs.separate") })),
     ...reports.map(({ n, view }) => el("section", { class: "result-job", id: jobId(n) },
