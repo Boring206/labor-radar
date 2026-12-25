@@ -230,7 +230,7 @@ def mediation_draft(assessment: Assessment) -> str | None:
         "  ※本爭議案件是否係因美國對等關稅所致：□是 □否",
         "",
         "五、請求調解事項（可複選）",
-        f"  ■ 工資（例：加班費）　請求金額：{requested} 元",
+        f"  {'■' if claim.shortfall else '□'} 工資（例：加班費）　請求金額：{requested} 元",
         "    計算方式：",
         *(amount_lines or [f"      {BLANK}"]),
         "    證據：□勞動契約　□薪資明細　□勞保資料　□出勤紀錄（LINE 或電子郵件紀錄等相關資料）"

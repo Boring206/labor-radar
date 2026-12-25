@@ -98,6 +98,16 @@ def test_an_open_fact_says_what_happened_and_what_to_find_out(data, fact, ask):
     assert fact in text and ask in text
 
 
+@pytest.mark.parametrize(("data", "box"), [
+    (make(LONG_DAY, *WEEK), "■"),
+    (make([("2026-10-12", "08:00", "22:00", 60)], *WEEK, wage=250, payslip=20000), "□"),
+    (make_month(2026, 11, range(5), 28590), "□"),
+], ids=["a certain shortfall", "over 12 hours but paid in full", "only a possible shortfall"])
+def test_wages_are_ticked_only_when_a_shortfall_was_worked_out(data, box):
+    draft = paperwork.mediation_draft(run(data))
+    assert f"  {box} 工資（例：加班費）" in draft
+
+
 def test_the_sample_draft_lists_the_rotating_shift_question_as_the_open_fact(sample):
     draft = paperwork.mediation_draft(run(sample))
     appendix = draft[draft.index("附件　爭點整理"):]
