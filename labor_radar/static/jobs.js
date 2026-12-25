@@ -113,6 +113,20 @@ const payPeriod = (draft) => ({ start: draft.pay_period_start, end: draft.pay_pe
 const dated = (period) => Boolean(period?.start && period.end);
 const apart = (a, b) => dated(a) && dated(b) && (a.end < b.start || b.end < a.start);
 
+// What a check sends, and the payslips that it leaves out. An hourly wage is owed for the shifts listed, so a payslip for
+// dates without a single one would count as pay for the others. A monthly wage is owed without shifts, and a figure that
+// the worker typed is his own.
+function checkRecord(job) {
+  const record = jobRecord(job);
+  const summed = job.slips.length > 0 && paidIn(job.slips) === Number(job.gross_pay);
+  if (job.pay_basis !== "hourly" || !summed) return { record, left: [] };
+  const worked = ({ period }) => !dated(period)
+    || record.shifts.some(({ date }) => period.start <= date && date <= period.end);
+  const counted = job.slips.filter(worked);
+  record.payslips = counted.length ? [{ ...record.payslips[0], gross_pay: paidIn(counted) }] : [];
+  return { record, left: job.slips.filter((slip) => !worked(slip)) };
+}
+
 function addDraft(job, draft) {
   const next = { ...job, rows: job.rows.filter((row) => row.date || row.start || row.end) };
   // The same photo read twice must not list its shifts twice.

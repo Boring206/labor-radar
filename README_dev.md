@@ -125,7 +125,7 @@ uv run python -m labor_radar samples/lin_xiaomei_new_year.json # 跨年範例
 | `labor_radar/report.py`、`paperwork.py`、`referrals.py` | 輸出：說明、算式、證據清單、調解申請書草稿、轉介 |
 | `labor_radar/i18n/*.json` | 介面字串。`zh-TW` 是基準，`vi`、`id`、`th` 是機器翻譯草稿 |
 | `labor_radar/web.py`、`static/` | FastAPI 與前端 |
-| `static/jobs.js` | 同時在幾家公司上班時，每家公司各存一筆表單內容，並決定照片要放進哪一家。有一邊沒寫公司名時，兩邊都有班次、約定薪資又不同，就另開一家。同一家日期不重疊的薪資單會加起來；日期不完整、看不出是不是同一個月時，請工人自己確認。引擎的一筆紀錄只有一個雇主，所以在輸入這一側分開 |
+| `static/jobs.js` | 同時在幾家公司上班時，每家公司各存一筆表單內容，並決定照片要放進哪一家。有一邊沒寫公司名時，兩邊都有班次、約定薪資又不同，就另開一家。同一家日期不重疊的薪資單會加起來；日期不完整、看不出是不是同一個月時，請工人自己確認。領時薪時，日期裡沒有任何班次的薪資單不送去檢查，補上班次就會算進去。引擎的一筆紀錄只有一個雇主，所以在輸入這一側分開 |
 | `labor_radar/agent/`、`static/agent.js` | AI 助理（代理人），見下方「AI 助理」 |
 | `labor_radar/stats.py` | 匿名試用統計，見上方「匿名試用統計」 |
 | `labor_radar/data/local_offices.json` | 22 縣市勞工局的電話與網址，每列附官方來源 |

@@ -354,6 +354,58 @@ def test_a_payslip_that_prints_no_dates_never_replaces_another_in_silence(first,
     assert changes == [{"box": "gross_pay", "from": "10000", "to": "10000", "undated": True}]
 
 
+# ---------- a payslip for dates without a shift ----------
+
+NOVEMBER_DAYS = [f"2026-11-{day:02}" for day in (2, 3, 4, 5, 6, 9, 10, 11, 12, 13)]
+
+
+def sent(*drafts, typed=()):
+    """What a check sends for each company after these photos, and which payslips stay out of it."""
+    return js("""
+      given.drafts.reduce((form, draft) => placeDraft(form.jobs, form.current, draft),
+                          { jobs: [recordJob(BLANK_RECORD)], current: 0 }).jobs
+        .map((job) => checkRecord({ ...job, ...given.typed }))""", drafts=drafts, typed=dict(typed))
+
+
+def paid(dates, gross_pay=9250, **more):
+    return tea(days=[], document_type="payslip", gross_pay=gross_pay, **dates, **more)
+
+
+def short(record):
+    return int(check(record)["claim"]["shortfall"])
+
+
+@pytest.mark.parametrize("order", ["work10 pay10 pay11", "work10 pay11 pay10", "pay11 pay10 work10",
+                                   "work10 pay10 pay10 pay11"])
+def test_a_payslip_for_dates_without_a_shift_does_not_pay_for_the_other_month(order):
+    photos = {"work10": tea(), "pay10": paid(OCTOBER), "pay11": paid(NOVEMBER)}
+    [job] = sent(*(photos[name] for name in order.split()))
+    assert [slip["period"] for slip in job["left"]] == [{"start": "2026-11-01", "end": "2026-11-30"}]
+    assert (received(job["record"]), short(job["record"])) == (9250, 50 * (196 - 185))
+
+
+def test_a_payslip_that_stayed_out_counts_once_its_shifts_are_there():
+    [job] = sent(tea(), paid(OCTOBER), paid(NOVEMBER), tea(days=NOVEMBER_DAYS))
+    assert (job["left"], received(job["record"]), short(job["record"])) == ([], 18500, 2 * 50 * (196 - 185))
+
+
+def test_without_a_payslip_for_the_shifts_the_pay_is_not_known():
+    [job] = sent(tea(), paid(NOVEMBER))
+    assert len(job["left"]) == 1 and job["record"]["payslips"] == []
+    assert short(job["record"]) == short(sent(tea())[0]["record"]) == 50 * (196 - 185)
+
+
+def test_an_amount_that_the_worker_typed_is_sent_as_it_is():
+    [job] = sent(tea(), paid(OCTOBER), paid(NOVEMBER), typed={"gross_pay": "18000"})
+    assert (job["left"], received(job["record"])) == ([], 18000)
+
+
+def test_a_monthly_wage_is_owed_without_shifts_so_every_payslip_counts():
+    month = {"hourly_wage": None, "monthly_wage": 30000}
+    [job] = sent(tea(**month), paid(OCTOBER, 30000, **month), paid(NOVEMBER, 30000, **month))
+    assert (job["left"], received(job["record"]), short(job["record"])) == ([], 60000, 0)
+
+
 # ---------- the page ----------
 
 def test_the_page_loads_the_companies_before_the_form_that_uses_them():

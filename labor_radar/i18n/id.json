@@ -102,6 +102,7 @@
   "ui.jobs.changed": "\"{label}\" sebelumnya {old}, di foto ini {new}. Sekarang dihitung dengan {new}. Periksa mana yang benar.",
   "ui.jobs.added_up": "\"{label}\" sebelumnya {old}, di foto ini {read}. Slip gaji untuk periode yang berbeda dijumlahkan. Sekarang dihitung dengan {new}. Periksa apakah sudah benar.",
   "ui.jobs.undated": "\"{label}\" sebelumnya {old}, di foto ini {new}. Tanggal di slip gaji tidak lengkap, jadi tidak diketahui apakah bulannya sama. Sekarang dihitung dengan {new}. Jika bulannya berbeda, jumlahkan dulu lalu isi totalnya.",
+  "ui.jobs.left_out": "Slip gaji {start} sampai {end} ({amount} NTD) tidak punya shift untuk periode itu, jadi kali ini tidak dihitung. Setelah Anda mengisi shift periode itu, slip gaji ini akan ikut dihitung.",
   "ui.shift.hint": "Jika jam selesai lebih awal dari jam mulai, berarti shift melewati tengah malam dan dihitung sampai hari berikutnya.",
   "ui.paid_total": "Jumlah gaji kotor di slip gaji untuk periode ini (sebelum dipotong asuransi tenaga kerja dan asuransi kesehatan)",
   "ui.paid_hint": "Jika tidak punya slip gaji, kosongkan saja. Kami akan menganggap majikan hanya membayar sesuai upah yang disepakati.",
