@@ -217,16 +217,16 @@ function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   const find = (test) => [current, ...jobs.keys()].find((n) => test(jobs[n]));
   const read = draft.shifts.map(shiftAsTyped);
   const lists = (rows, shift) => rows.some((row) => shiftKey(row) === shiftKey(shift));
+  const addsShifts = read.some((shift) => !lists(here.rows, shift));
   const exact = find((job) => sameCompany(job, draft) && plain(job.employer_name) === plain(draft.employer_name));
-  // A photo that does not name the company is known by its shifts when it was read before.
-  const repeated = (job) => !plain(draft.employer_name) && read.length > 0 && read.every((shift) => lists(job.rows, shift));
+  // A photo that does not name the company is known by its shifts when they are all at another company already.
+  const repeated = (job) => !plain(draft.employer_name) && addsShifts && read.every((shift) => lists(job.rows, shift));
   const match = exact ?? find((job) => sameCompany(job, draft) || repeated(job));
   const namesake = find((job) => alike(job.employer_name, draft.employer_name));
   const told = Number.isInteger(choice) ? choice : undefined;
   const near = told ?? match ?? (plain(here.employer_name) ? namesake ?? current : current);
 
   const untouched = (sample) => JSON.stringify(jobRecord(here)) === JSON.stringify(jobRecord(recordJob(sample, here)));
-  const addsShifts = read.some((shift) => !lists(here.rows, shift));
   const isNews = plain(draft.employer_name) || addsShifts;
   // A company has one wage: with this photo added, the shifts already listed would be paid at the wage on the photo.
   const otherWage = (job) => replaced(job, addDraft(job, draft), draft).some(({ box }) => box !== "gross_pay");
