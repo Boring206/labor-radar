@@ -23,6 +23,8 @@ from labor_radar.rules.minimum_wage import MinimumWage
 NORMAL_DAY_HOURS = Hours(Fraction(8))
 MONTHLY_WAGE_DAYS = 30
 FULL_TIME_MONTHLY_HOURS = Hours(Fraction(174))
+FULL_TIME_WEEKLY_HOURS = Hours(Fraction(40))  # 174 h a month is this week averaged over a year: (40 × 52 + 8) ÷ 12
+FULL_TIME_FOUR_WEEKS = Hours(4 * FULL_TIME_WEEKLY_HOURS)  # what a month with 20 working days adds up to
 REST_DAYS_PER_CYCLE = 2
 
 
@@ -76,11 +78,32 @@ class Ledger:
     def worked_days(self) -> tuple[Day, ...]:
         return self._worked
 
+    def has_full_time_week(self, month: tuple[int, int] | None = None) -> bool:
+        """Whether one 7-day cycle reaches 40 h of 正常工作時間, counting only the days of `month` when given.
+
+        A month with 21 working days stops at 168 h, so a month's total cannot tell full time from part time."""
+        weeks: dict[date, Fraction] = defaultdict(Fraction)
+        for d in self.worked_days():
+            if d.kind in (DayKind.NORMAL, DayKind.HOLIDAY) and month in (None, (d.day.year, d.day.month)):
+                weeks[d.cycle] += min(d.hours, NORMAL_DAY_HOURS)
+        return any(hours >= FULL_TIME_WEEKLY_HOURS for hours in weeks.values())
+
+    @cached_property
+    def full_time_by_roster(self) -> bool:
+        """160 to 173 agreed hours with a 40-hour week on the roster: read as full time.
+
+        Many full-timers type the hours of that one month, 168 or 160. The line at 160 is ours, not 勞動部's."""
+        e = self.employment
+        hours = e.agreed_monthly_hours
+        return (e.pay_basis is PayBasis.MONTHLY and hours is not None
+                and FULL_TIME_FOUR_WEEKS <= hours < FULL_TIME_MONTHLY_HOURS and self.has_full_time_week())
+
     def part_time_hours(self) -> Hours | None:
         """約定每月正常工作時數 of a monthly-paid worker who agreed to less than full time."""
         e = self.employment
         hours = e.agreed_monthly_hours
-        if e.pay_basis is PayBasis.MONTHLY and hours is not None and hours < FULL_TIME_MONTHLY_HOURS:
+        if (e.pay_basis is PayBasis.MONTHLY and hours is not None and hours < FULL_TIME_MONTHLY_HOURS
+                and not self.full_time_by_roster):
             return hours
         return None
 

@@ -17,6 +17,7 @@ from labor_radar.model import NTD, WEEKDAYS, Answer, PayBasis, Shift, ShiftSyste
 from labor_radar.rules import holidays, law, minimum_wage
 from labor_radar.rules.core import Calc, Finding, Gate, Rule, Verdict
 from labor_radar.rules.ledger import (
+    FULL_TIME_FOUR_WEEKS,
     FULL_TIME_MONTHLY_HOURS,
     NORMAL_DAY_HOURS,
     REST_DAYS_PER_CYCLE,
@@ -39,7 +40,6 @@ MIN_REST = timedelta(hours=11)
 MIN_REST_ANNOUNCED = timedelta(hours=8)
 MAX_STRETCH_MINUTES = 4 * 60
 MIN_BREAK_MINUTES = 30
-FULL_TIME_WEEKLY_HOURS = Fraction(40)  # 174 h a month is this week averaged over a year: (40 × 52 + 8) ÷ 12
 
 OVERTIME_TIERS = ((Fraction(2), Fraction(1, 3)), (None, Fraction(2, 3)))
 REST_DAY_TIERS = ((Fraction(2), Fraction(4, 3)), (None, Fraction(5, 3)))
@@ -122,24 +122,14 @@ def check_minimum_wage(ledger: Ledger) -> Iterator[Finding]:
         )
 
 
-def _has_full_time_week(ledger: Ledger, year: int, month: int) -> bool:
-    """Whether one 7-day cycle reaches 40 h of 正常工作時間 inside this calendar month.
-
-    A month with 21 working days stops at 168 h, so the month's total cannot tell full time from part time."""
-    weeks: dict[date, Fraction] = defaultdict(Fraction)
-    for d in ledger.worked_days():
-        if (d.day.year, d.day.month) == (year, month) and d.kind in (DayKind.NORMAL, DayKind.HOLIDAY):
-            weeks[d.cycle] += min(d.hours, NORMAL_DAY_HOURS)
-    return any(hours >= FULL_TIME_WEEKLY_HOURS for hours in weeks.values())
-
-
 def _monthly_minimum(ledger: Ledger, year: int, month: int) -> Iterator[Finding]:
     """The monthly floor assumes full time (174 h). Below that, 勞動部's 部分時間工作 注意事項
     陸、二(一) prorates it by hours; that is guidance, and the full-time hours of this employer
     may be fewer than 174, so a prorated shortfall is needs_human, never a violation.
 
-    A roster with a 40-hour week looks full time, and full time is not prorated. When the agreed
-    hours are missing, or low enough to hide the gap, the whole gap is shown as a possible amount."""
+    A month with a 40-hour week looks full time, and full time is not prorated. The whole gap is
+    then the possible amount when the agreed hours are missing, reach four such weeks (160 h),
+    or are too few for the prorated floor to show any gap."""
     e = ledger.employment
     first = date(year, month, 1)
     row = minimum_wage.in_force_on(first)
@@ -158,13 +148,13 @@ def _monthly_minimum(ledger: Ledger, year: int, month: int) -> Iterator[Finding]
     params |= {"hours": fmt.hours(hours), "full": fmt.hours(FULL_TIME_MONTHLY_HOURS), "floor": fmt.money(floor),
                "gap": fmt.money(gap)}
     prorated = (Calc("calc.minimum_wage.part_time", params, NTD(floor - e.agreed_wage)),) if floor > e.agreed_wage else ()
-    full_time = (Calc("calc.minimum_wage.if_full_time", params, gap),) if _has_full_time_week(ledger, year, month) else ()
+    full_time = (Calc("calc.minimum_wage.if_full_time", params, gap),) if ledger.has_full_time_week((year, month)) else ()
     if agreed_hours is None:
         variant, calcs = "part_time_hours_unknown", full_time or prorated
+    elif full_time and (agreed_hours >= FULL_TIME_FOUR_WEEKS or not prorated):
+        variant, calcs = "full_time_roster", full_time
     elif prorated:
         variant, calcs = "part_time", prorated
-    elif full_time:
-        variant, calcs = "full_time_roster", full_time
     else:
         return
     yield Finding("minimum_wage", Verdict.NEEDS_HUMAN, variant, (first,), params, calcs)

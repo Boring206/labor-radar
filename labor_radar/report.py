@@ -98,7 +98,9 @@ def _claim(lang: str, assessment: Assessment) -> dict:
         if claim.agreed_unpaid else None,
         "possible_extra": fmt.money(claim.possible_shortfall) if claim.possible_shortfall else None,
         "possible_label": t(lang, "claim.possible"),
-        "rate_note": t(lang, "claim.rate_note"),
+        "rate_note": t(lang, "claim.rate_note_full_time_roster",
+                       hours=fmt.hours(assessment.record.employment.agreed_monthly_hours))
+        if assessment.ledger.full_time_by_roster else t(lang, "claim.rate_note"),
         "comp_leave": t(lang, "claim.comp_leave") if overtime else None,
     }
 

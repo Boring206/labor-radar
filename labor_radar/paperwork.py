@@ -119,6 +119,18 @@ def disputes(assessment: Assessment) -> list[str]:
     return lines
 
 
+def _rate_basis(assessment: Assessment) -> str:
+    """How the hourly amount of a monthly wage was found: the calculation lines only show the result."""
+    ledger = assessment.ledger
+    part_time = ledger.part_time_hours()
+    if part_time is not None:
+        return f"平日每小時工資額：月薪 ÷ 約定每月正常工作時數 {fmt.hours(part_time)} 小時。"
+    typed = assessment.record.employment.agreed_monthly_hours
+    reason = (f"約定每月正常工作時數填 {fmt.hours(typed)} 小時，但班表至少有一週正常工時達 40 小時，所以按全職計算。"
+              if ledger.full_time_by_roster else "")
+    return f"平日每小時工資額：月薪 ÷ 30 ÷ 8，月薪低於每月最低工資時用每月最低工資。{reason}"
+
+
 def mediation_draft(assessment: Assessment) -> str | None:
     record = assessment.record
     e = record.employment
@@ -135,10 +147,10 @@ def mediation_draft(assessment: Assessment) -> str | None:
     amount_lines: list[str] = []
     if claim.required is not None and claim.shortfall:
         amount_lines = [f"      {t(LANG, claim.base.template, **claim.base.params)} = {fmt.money(claim.base.amount)} 元"]
-        amount_lines += [
-            f"      {t(LANG, c.template, **c.params)} = {fmt.money(c.amount)} 元"
-            for f in claim.components for c in f.calcs
-        ]
+        calcs = [c for f in claim.components for c in f.calcs]
+        amount_lines += [f"      {t(LANG, c.template, **c.params)} = {fmt.money(c.amount)} 元" for c in calcs]
+        if e.pay_basis is PayBasis.MONTHLY and any("rate" in c.params for c in calcs):
+            amount_lines.append(f"      {_rate_basis(assessment)}")
         amount_lines += [
             f"      依法至少應領 {fmt.money(claim.required)} 元 − 已領 {fmt.money(claim.paid)} 元"
             f" = {int(fmt.round_ntd(claim.shortfall)):,} 元",
