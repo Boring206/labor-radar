@@ -234,8 +234,8 @@ def two_companies(browser, url, expect) -> None:
     for language in ("vi", "id", "th", "zh-TW"):
         page.select_option("#lang", language)
         wait_for_reports(language)
-        names = page.evaluate("[TEA, BREAKFAST].map((name, n) => tr('ui.jobs.name', { n: n + 1, name }))"
-                              .replace("TEA, BREAKFAST", json.dumps([TEA["name"], BREAKFAST["name"]])[1:-1]))
+        names = page.evaluate("(names) => names.map((name, n) => tr('ui.jobs.name', { n: n + 1, name }))",
+                              [TEA["name"], BREAKFAST["name"]])
         titles = page.locator(".result-job > h2").all_inner_texts()
         expect(f"{language}: the list and both reports follow the language", chips() == names == titles, (chips(), titles))
         wide = page.evaluate("""() => document.documentElement.scrollWidth <= innerWidth ? "" : [...document.querySelectorAll("body *")]
@@ -247,6 +247,8 @@ def two_companies(browser, url, expect) -> None:
     expect("both reports are printed, the second on a new page",
            all(page.locator(f"#result-{n}").is_visible() for n in (1, 2))
            and page.evaluate("getComputedStyle($('result-2')).breakBefore") == "page")
+    cut = page.evaluate("[...document.querySelectorAll('#result pre.draft')].map((x) => x.scrollHeight - x.clientHeight)")
+    expect("and both applications are printed to the end", cut == [0, 0], cut)
     page.emulate_media(media="screen")
 
     page.evaluate("failAt = asked.length + 2")
