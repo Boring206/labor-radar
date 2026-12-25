@@ -113,6 +113,7 @@
   "ui.paid_hint": "Jika tidak punya slip gaji, kosongkan saja. Kami akan menganggap majikan hanya membayar sesuai upah yang disepakati. Jika Anda hanya tahu uang yang masuk ke rekening, biasanya itu jumlah setelah dipotong, jadi jangan langsung diisi: tambahkan kembali potongannya (asuransi tenaga kerja, asuransi kesehatan, biaya asrama, uang makan), baru diisi. Jika tidak tahu berapa potongannya, kosongkan saja.",
   "ui.self_reported": "Jumlah ini saya catat sendiri, bukan dari slip gaji",
   "ui.download_draft": "Unduh draf surat permohonan mediasi",
+  "ui.draft_in_chinese": "Surat permohonan ini diserahkan ke Biro Ketenagakerjaan (勞工局) di Taiwan, jadi seluruhnya ditulis dalam bahasa Mandarin.",
   "ui.print": "Cetak hasil",
   "ui.error": "Ada masalah pada data:",
   "section.summary": "Hasil pemeriksaan",

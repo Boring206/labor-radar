@@ -83,14 +83,32 @@ function otherDates(record) {
   return next !== day(record.period.end) + 1;
 }
 
-// Another company of the same worker, in the same place and over the same dates.
+// Another company of the same worker, in the same place. The dates are a guess until the worker or a photo gives them.
 function nextJob(job) {
   const { worker, city, period } = jobRecord(job);
-  return recordJob({ ...BLANK_RECORD, worker, city, period });
+  return { ...recordJob({ ...BLANK_RECORD, worker, city, period }), guessed: dated(period) };
+}
+
+// The dates of the shifts, once one of them is outside the dates nextJob guessed. Null when the dates on the form stand.
+function periodFromShifts(job) {
+  const { period } = jobRecord(job);
+  const days = job.rows.map((row) => row.date).filter(Boolean).sort();
+  if (!job.guessed || days.every((day) => covers({ period }, day))) return null;
+  const [start, end] = [days[0], days[days.length - 1]];
+  if (job.pay_basis !== "monthly") return { start, end };
+  const [year, month] = end.split("-").map(Number);  // a monthly wage is for whole months
+  return { start: `${start.slice(0, 8)}01`, end: `${end.slice(0, 8)}${new Date(year, month, 0).getDate()}` };
 }
 
 const isBlank = (job) => !job.employer_name && !Number(job.agreed_wage) && !job.agreed_monthly_hours
   && job.gross_pay === "" && !job.jsonEdited && !job.rows.some((row) => row.date || row.start || row.end);
+
+// Where the example opens: over the company shown, or another one, that is blank or still has the example's company
+// name. Any other company is what the worker typed, so the example then goes after the last one.
+function sampleSpot(jobs, current, samples) {
+  const free = (job) => isBlank(job) || samples.some((sample) => job.employer_name === sample.employer.name);
+  return [current, ...jobs.keys()].find((n) => free(jobs[n])) ?? jobs.length;
+}
 
 // Names are printed with or without accents, in full-width letters, with other spacing. Only Latin accents are dropped:
 // Thai vowel signs are marks too, and they tell words apart.
@@ -180,6 +198,7 @@ function addDraft(job, draft) {
     ...next.rows.filter((row) => row.start && row.end).map((row) => row.date)].filter(Boolean).sort();
   next.period_start = dates[0] ?? "";
   next.period_end = dates[dates.length - 1] ?? "";
+  next.guessed = Boolean(job.guessed) && !draftDates(draft).length;
   return { ...next, json: JSON.stringify(jobRecord(next), null, 2), jsonEdited: false };
 }
 
@@ -203,16 +222,18 @@ function replaced(before, after, draft) {
 function placeDraft(jobs, current, draft, { samples = [], choice } = {}) {
   const here = jobs[current];
   const find = (test) => [current, ...jobs.keys()].find((n) => test(jobs[n]));
+  const read = draft.shifts.map(shiftAsTyped);
+  const lists = (rows, shift) => rows.some((row) => shiftKey(row) === shiftKey(shift));
+  const addsShifts = read.some((shift) => !lists(here.rows, shift));
   const exact = find((job) => sameCompany(job, draft) && plain(job.employer_name) === plain(draft.employer_name));
-  const match = exact ?? find((job) => sameCompany(job, draft));
+  // A photo that does not name the company is known by its shifts when they are all at another company already.
+  const repeated = (job) => !plain(draft.employer_name) && addsShifts && read.every((shift) => lists(job.rows, shift));
+  const match = exact ?? find((job) => sameCompany(job, draft) || repeated(job));
   const namesake = find((job) => alike(job.employer_name, draft.employer_name));
   const told = Number.isInteger(choice) ? choice : undefined;
   const near = told ?? match ?? (plain(here.employer_name) ? namesake ?? current : current);
 
   const untouched = (sample) => JSON.stringify(jobRecord(here)) === JSON.stringify(jobRecord(recordJob(sample, here)));
-  const read = draft.shifts.map(shiftAsTyped);
-  const lists = (rows, shift) => rows.some((row) => shiftKey(row) === shiftKey(shift));
-  const addsShifts = read.some((shift) => !lists(here.rows, shift));
   const isNews = plain(draft.employer_name) || addsShifts;
   // A company has one wage: with this photo added, the shifts already listed would be paid at the wage on the photo.
   const otherWage = (job) => replaced(job, addDraft(job, draft), draft).some(({ box }) => box !== "gross_pay");

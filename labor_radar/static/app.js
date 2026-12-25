@@ -143,7 +143,7 @@ function readJob() {
 }
 
 function allJobs() {
-  jobs[current] = readJob();
+  jobs[current] = { ...readJob(), guessed: jobs[current].guessed };
   return jobs;
 }
 
@@ -489,7 +489,9 @@ function reportBlocks(view, prefix, company) {
   parts.push(section(id("evidence"), tr("section.evidence"), el("ul", { class: "checklist" },
     ...view.evidence.map((e) => el("li", {}, el("label", {}, el("input", { type: "checkbox" }), el("span", {}, ...linkLaws(e))))))));
   if (view.not_checked.length) parts.push(section(id("not-checked"), tr("section.not_checked"), el("ul", {}, ...view.not_checked.map((n) => el("li", {}, ...linkLaws(n))))));
-  if (draft) parts.push(section(id("mediation"), tr("section.mediation"), el("pre", { class: "draft", text: draft.form }),
+  if (draft) parts.push(section(id("mediation"), tr("section.mediation"),
+    lang === "zh-TW" ? null : el("p", { class: "hint", text: tr("ui.draft_in_chinese") }),
+    el("pre", { class: "draft", text: draft.form }),
     actionButton(tr("ui.download_draft"), "secondary", () => downloadDraft(view, company))));
   parts.push(section(id("referrals"), tr("section.referrals"), el("ul", { class: "referrals" }, ...view.referrals.map((r) =>
     el("li", {}, el("span", { class: "tile", text: String(view.referrals.indexOf(r) + 1).padStart(2, "0") }),
@@ -543,6 +545,14 @@ function dropResult() {
   $("result").hidden = true;
 }
 
+function showPeriodFromShifts() {
+  const period = periodFromShifts(allJobs()[current]);
+  if (!period) return;
+  $("period_start").value = period.start;
+  $("period_end").value = period.end;
+  $("json").value = JSON.stringify(readForm(), null, 2);
+}
+
 async function runCheck() {
   if ($("check").disabled) return;
   const shown = current;
@@ -551,6 +561,7 @@ async function runCheck() {
   for (const n of filled.length ? filled : [shown]) {
     switchJob(n);
     const fromJson = jsonEdited && $("json").closest("details").open;
+    if (!fromJson) showPeriodFromShifts();
     const { record, left, unpaid } = fromJson ? { record: safeJson($("json").value), left: [], unpaid: [] } : checkRecord(readJob());
     if (!record) return showErrors(["JSON"], aboutJob(n));
     const problems = fromJson ? [] : formProblems();
@@ -696,11 +707,13 @@ function decodeBase64Url(input) {
   }
 }
 
-async function loadLineLink() {
-  if (!location.hash.startsWith("#line=")) return;
-  const text = decodeBase64Url(location.hash.slice("#line=".length));
+async function loadLineLink(link = location.hash) {
+  if (!link.startsWith("#line=")) return;
+  const text = decodeBase64Url(link.slice("#line=".length));
   // The schedule leaves the address once it is in the form or can never be. Until then a reload can try again.
-  const clearAddress = () => history.replaceState(null, "", location.pathname + location.search);
+  // The address may hold the next link by then, and that one stays.
+  const waiting = () => location.hash === link;
+  const clearAddress = () => { if (waiting()) history.replaceState(null, "", location.pathname + location.search); };
   if (text === null) { clearAddress(); $("upload-status").textContent = tr("ui.line.bad_link"); return; }
   try {
     const response = await fetch(`/api/draft?today=${encodeURIComponent(localDate())}`, {
@@ -714,7 +727,7 @@ async function loadLineLink() {
     $("upload-status").textContent = draftStatus(tr("ui.line.loaded"), draft);
     $("upload-card").scrollIntoView({ behavior: "smooth" });
   } catch {
-    $("upload-status").textContent = tr(location.hash ? "ui.line.not_loaded" : "ui.line.bad_link");
+    $("upload-status").textContent = tr(waiting() ? "ui.line.not_loaded" : "ui.line.bad_link");
   }
 }
 
@@ -740,8 +753,6 @@ async function runExtract() {
 }
 
 async function init() {
-  // A desktop browser may open the next LINE link in this tab, changing only the fragment: start over as a new page would.
-  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#line=")) location.reload(); });
   let words;
   try {
     [meta, words] = await Promise.all([fetchTwice("/api/meta"), fetchStrings()]);
@@ -766,6 +777,9 @@ async function init() {
     await translateResult();
   });
   const loadSample = (record) => {
+    const at = sampleSpot(allJobs(), current, [meta.sample, meta.sample_new_year]);
+    if (at === jobs.length) jobs.push(recordJob(BLANK_RECORD));
+    switchJob(at);
     fillForm(record);
     $("job-card").scrollIntoView({ behavior: "smooth" });
     $("job-card").classList.remove("flash"); void $("job-card").offsetWidth; $("job-card").classList.add("flash");
@@ -775,6 +789,7 @@ async function init() {
   $("form-mode").addEventListener("input", (e) => {
     if ($("result").contains(e.target)) return;  // a box ticked in the report is not the worker's data
     e.target.removeAttribute("aria-invalid");
+    if (e.target === $("period_start") || e.target === $("period_end")) jobs[current].guessed = false;
     if (e.target === $("json")) { jsonEdited = true; settlePlaced(); dropResult(); }
     else if (e.target !== $("photo")) formEdited();
   });
@@ -802,7 +817,16 @@ async function init() {
     fillForm(preset);
     await runCheck();
   }
-  await loadLineLink();
+  // A desktop browser may open the next LINE link in this tab, changing only the fragment. It joins the companies on
+  // the form, after the link before it is read.
+  let linkRead = loadLineLink();
+  window.addEventListener("hashchange", () => {
+    const link = location.hash;
+    if (!link.startsWith("#line=")) return;
+    setMode("form");
+    linkRead = linkRead.then(() => loadLineLink(link));
+  });
+  await linkRead;
 }
 
 // The current step is the last one whose top has passed 40% of the window.

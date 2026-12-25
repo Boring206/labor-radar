@@ -128,6 +128,16 @@ def test_the_same_photo_twice_lists_its_shifts_once():
     assert shifts(read(tea(), breakfast(), tea(), breakfast())) == [10, 10]
 
 
+def test_the_same_photo_without_a_company_is_found_again_after_another_company_was_added():
+    first, second = photo(None), photo(None, "07:00", "12:00", 190)
+    form = read(first, second)
+    assert shifts(form) == [10, 10]
+    again = place(first, form, current=1)
+    assert (again["form"], again["current"]) == (form, 0)
+    opened = place(first, [form[0], js("BLANK_RECORD")], current=1)
+    assert (shifts(opened["form"]), opened["current"]) == ([10, 0], 0)
+
+
 @pytest.mark.parametrize("on_form, on_photo, companies", [
     ("模擬手搖飲店", "模擬 手搖飲店", 1), ("模擬手搖飲店", "模擬手搖飲店（信義店）", 1),
     ("模擬手搖飲信義店", "模擬手搖飲", 1), ("Mock Tea", "ＭＯＣＫ　ＴＥＡ", 1),
@@ -597,6 +607,39 @@ def test_a_month_that_the_worker_takes_off_the_form_does_not_pay_for_the_other()
     [job] = sent(tea(), paid(OCTOBER), paid(NOVEMBER), typed=dates_typed(OCTOBER))
     assert [slip["period"]["start"] for slip in job["left"]] == ["2026-11-01"]
     assert (received(job["record"]), short(job["record"])) == (9250, 50 * (196 - 185))
+
+
+# ---------- the dates a company added by hand starts with ----------
+
+def test_the_dates_carried_over_give_way_to_shifts_on_other_dates(sample):
+    typed = lambda days, **more: {"rows": [{"date": day, "start": "09:00", "end": "12:00", "break_minutes": "0"}
+                                           for day in days]} | more
+    companies = [typed(NOVEMBER_DAYS), typed(NOVEMBER_DAYS, pay_basis="monthly"), typed(DAYS), typed([]),
+                 # The worker changed the dates, so a shift outside them is a mistake to report.
+                 typed(NOVEMBER_DAYS, guessed=False)]
+    assert js("given.companies.map((typed) => periodFromShifts({ ...nextJob(recordJob(given.sample)), ...typed }))",
+              companies=companies, sample=sample) == [
+        {"start": "2026-11-02", "end": "2026-11-13"}, {"start": "2026-11-01", "end": "2026-11-30"}, None, None, None]
+
+
+def test_the_dates_of_a_photo_are_not_a_guess(sample):
+    assert js("""[given.dated, given.undated].map((draft) =>
+        addDraft(nextJob(recordJob(given.sample)), draft).guessed)""",
+              sample=sample, dated=breakfast(), undated=breakfast(days=[])) == [False, True]
+
+
+# ---------- the example button ----------
+
+def test_the_example_opens_over_a_blank_company_or_an_example_but_never_over_what_was_typed(sample):
+    changed = sample | {"employment": sample["employment"] | {"agreed_wage": 186}}
+    typed = sample | {"employer": {"name": "模擬早餐店"}}
+    unnamed = sample | {"employer": {"name": "—"}}
+    forms = [([None], 0), ([sample], 0), ([changed], 0), ([typed], 0), ([unnamed], 0), ([typed, typed], 1),
+             # An example or a blank company elsewhere on the form is used before another one is added.
+             ([sample, typed], 1), ([typed, None], 0)]
+    assert js("""given.forms.map(([form, current]) =>
+        sampleSpot(form.map((record) => recordJob(record ?? BLANK_RECORD)), current, [given.sample]))""",
+              forms=forms, sample=sample) == [0, 0, 0, 1, 1, 2, 0, 1]
 
 
 # ---------- the page ----------

@@ -1,5 +1,6 @@
 """Acceptance check of the form in a real browser: mistakes are named in the worker's language, a half-filled
-shift is never dropped in silence, a lost connection leaves the form usable, and two companies stay apart.
+shift is never dropped in silence, a lost connection leaves the form usable, two companies stay apart, the example
+never covers a company the worker typed, and the dates carried over to an added company never block its shifts.
 
     uv run uvicorn labor_radar.web:app --port 8742
     uv run --with playwright python tools/check_form_flow.py --url http://127.0.0.1:8742/ --chrome <chromium path>
@@ -346,7 +347,85 @@ def two_companies(browser, url, expect) -> None:
     expect("no script error with two companies", not crashes, crashes)
 
 
-FLOWS = {"one": one_company, "two": two_companies}
+def the_example(browser, url, expect) -> None:
+    page = browser.new_page(viewport={"width": 1920, "height": 1080})
+    page.set_default_timeout(60_000)
+    crashes = []
+    page.on("pageerror", lambda e: crashes.append(str(e)))
+    page.goto(url)
+    page.wait_for_function("Object.keys(strings).length && meta.sample")
+    example = page.evaluate("meta.sample.employer.name")
+    names = lambda: page.evaluate("allJobs().map((job) => job.employer_name)")
+    record = lambda n: page.evaluate("(n) => JSON.stringify(jobRecord(allJobs()[n]))", n)
+    shown = lambda: page.input_value("#employer_name")
+
+    def owed() -> list:
+        page.click("#check")
+        page.wait_for_function("!$('check').disabled")
+        return [text.strip() for text in page.locator("#result .owed").all_inner_texts()]
+
+    for button, amount in (("#sample", "1,856元"), ("#sample-new-year", "1,678元")):
+        page.click("#sample")
+        page.fill("#agreed_wage", "200")
+        page.click(button)
+        got = names(), owed()
+        expect(f"{button} replaces an example that was changed", got == ([example], [amount]), got)
+
+    for language in ("vi", "id", "th", "zh-TW"):
+        page.select_option("#lang", language)
+        page.wait_for_function("""(language) => document.documentElement.lang === language
+            && document.querySelector("#result .owed-label").textContent === strings["ui.result.owed"]""", arg=language)
+        why = page.locator("#result-mediation .hint").all_inner_texts()
+        expect(f"{language}: the page {'has no need to say' if language == 'zh-TW' else 'says'} why the draft is in Chinese",
+               len(why) == (language != "zh-TW") and why == page.evaluate("[strings['ui.draft_in_chinese']]")[:len(why)], why)
+
+    page.click("#sample")
+    page.click("#add-job")
+    page.fill("#employer_name", "虛構早餐店")
+    page.fill("#agreed_wage", "190")
+    second = record(1)
+    page.click("#sample")
+    expect("the example leaves the second company as it was typed",
+           (names(), record(1), shown()) == ([example, "虛構早餐店"], second, example), (names(), shown()))
+    page.fill("#employer_name", "虛構餐廳")
+    first = record(0)
+    page.click("#sample-new-year")
+    expect("the example opens as another company when all of them are the worker's",
+           (names(), shown()) == (["虛構餐廳", "虛構早餐店", example], example)
+           and [record(0), record(1)] == [first, second], (names(), shown()))
+
+    def second_company(month: int) -> None:
+        page.reload()
+        page.wait_for_function("Object.keys(strings).length && meta.sample")
+        page.click("#sample")
+        page.click("#add-job")
+        for box, value in (("employer_name", "虛構早餐店"), ("agreed_wage", "180"), ("gross_pay", "5000")):
+            page.fill(f"#{box}", value)
+        # Eight shifts of 3.5 hours: 28 x 196 - 5000 = 488.
+        for day in (5, 6, 7, 8, 12, 13, 14, 15) if month == 10 else (2, 3, 4, 5, 9, 10, 11, 12):
+            page.click("#add-shift")
+            row = page.locator("#shift-rows tr").last
+            for name, value in (("date", f"2026-{month}-{day:02}"), ("start", "07:00"), ("end", "10:30"),
+                                ("break_minutes", "0")):
+                row.locator(f"[name={name}]").fill(value)
+
+    for month, dates in ((10, "2026-10-05 ~ 2026-10-18"), (11, "2026-11-02 ~ 2026-11-12")):
+        second_company(month)
+        got = (owed(), " ~ ".join(page.input_value(f"#period_{box}") for box in ("start", "end")),
+               page.locator("#result .who").all_inner_texts()[1:])
+        expect(f"shifts in month {month} at the added company are checked, and the page names the dates",
+               got[:2] == (["1,856元", "488元"], dates) and dates in "".join(got[2]), got)
+    second_company(11)
+    page.fill("#period_end", "2026-10-31")
+    page.click("#check")
+    page.wait_for_selector("#errors li")
+    errors = page.locator("#errors li").all_inner_texts()
+    expect("a shift outside the dates the worker typed is still reported",
+           "不在紀錄期間" in errors[0] and page.locator("#result").is_hidden(), errors)
+    expect("no script error with the example", not crashes, crashes)
+
+
+FLOWS = {"one": one_company, "two": two_companies, "example": the_example}
 
 
 def main() -> int:
